@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewind web app. Listens on this computer only; Tailscale Serve publishes it.
+"""Cowriter Desk web app. Listens on this computer only; Tailscale Serve publishes it.
 
 It never writes to novels/ or review/. The author always comes from the login."""
 import datetime as dt
@@ -157,7 +157,7 @@ def password():
     for _ in range(40):
         if not ask_file.exists(): print("file-transfer password changed: sam", flush=True); return jsonify(ok=True)
         time.sleep(.25)
-    raise Stop(503, "Rewind has not set it yet. Please try again in a minute.")
+    raise Stop(503, "Cowriter Desk has not set it yet. Please try again in a minute.")
 
 
 @app.get("/api/guide/<name>")
@@ -195,7 +195,7 @@ def named(suffix):
 
 def room(size):
     folder = c.ROOT / g.user / "submit"; used = sum(e.stat(follow_symlinks=False).st_size for e in os.scandir(folder))
-    if used + size > QUOTA or shutil.disk_usage(folder).free - size < SPARE: raise Stop(507, "Rewind is short of space. Your file is still on your device.")
+    if used + size > QUOTA or shutil.disk_usage(folder).free - size < SPARE: raise Stop(507, "Cowriter Desk is short of space. Your file is still on your device.")
     if len(os.listdir(folder)) > 500: raise Stop(429, "Too many files are waiting. Please try again later.")
     return folder
 
@@ -283,7 +283,7 @@ def review(): return jsonify(ask({"action": "list"}))
 @app.get("/api/review/<name>")
 def review_one(name):
     d = item(name); m = d["meta"]; old = None
-    if m["type"] not in c.BIBLE and not m["undo"]:
+    if m["type"] not in c.ATLAS and not m["undo"]:
         try: old = c.read_text(c.ROOT / "novels", str(c.target(m["type"], m["part"], m["title"])))
         except OSError: pass
     d["diff"] = None if old is None else list(difflib.unified_diff(old.splitlines(), d["text"].splitlines(), "in the story now", "this version", lineterm="", n=2))[:4000]
@@ -360,7 +360,7 @@ def decide():
 def history(): return jsonify(ask({"action": "history"}))
 
 
-# --- Ask Rewind. It only ever shows what is written, with its source. The search itself decides what each writer may see. ---
+# --- Ask Cowriter Desk. It only ever shows what is written, with its source. The search itself decides what each writer may see. ---
 
 INDEX = {}
 def scopes():
@@ -377,7 +377,7 @@ def index():
             for n in sorted(names):
                 p = Path(folder) / n
                 if n.startswith((".", "note_series_chat-")) or p.is_symlink() or n in ("README.md", "CLAUDE.md"): continue
-                if p.suffix == ".json" and base == "novels" and "bible" in p.parts or p.suffix in (".md", ".txt") and not (base == "novels" and p.with_suffix(".json").exists()): found.append((label, base, p, p.stat().st_mtime_ns))
+                if p.suffix == ".json" and base == "novels" and "atlas" in p.parts or p.suffix in (".md", ".txt") and not (base == "novels" and p.with_suffix(".json").exists()): found.append((label, base, p, p.stat().st_mtime_ns))
     mark = hash(tuple((str(p), t) for _, _, p, t in found)); old = INDEX.get(g.user)
     if old and old[0] == mark: return old[1]
     base_db = sqlite3.connect(":memory:", check_same_thread=False); base_db.execute("CREATE VIRTUAL TABLE t USING fts5(name, body, label UNINDEXED, area UNINDEXED, path UNINDEXED, number UNINDEXED, author UNINDEXED, time UNINDEXED, tokenize='porter unicode61')")
@@ -524,7 +524,7 @@ def desk_save():
         return jsonify(id=made, version=1, copy=True)
     if row["text"] != text:
         used = desk().execute("SELECT (SELECT coalesce(sum(length(text)),0) FROM scene WHERE user=?1) + (SELECT coalesce(sum(length(e.text)),0) FROM earlier e JOIN scene s ON s.id=e.scene WHERE s.user=?1)", (g.user,)).fetchone()[0]
-        if used + len(text) > DESK_ROOM or shutil.disk_usage(STATE).free < SPARE: raise Stop(507, "Rewind is short of space. Please copy this text somewhere safe.")
+        if used + len(text) > DESK_ROOM or shutil.disk_usage(STATE).free < SPARE: raise Stop(507, "Cowriter Desk is short of space. Please copy this text somewhere safe.")
         # An earlier version every ten minutes, and always before a large cut.
         last = desk().execute("SELECT max(time) FROM earlier WHERE scene=?", (row["id"],)).fetchone()[0] or 0
         if row["text"].strip() and (now - last > 600 or len(text) < len(row["text"]) * .7):
@@ -567,7 +567,7 @@ def desk_copy():
     return jsonify(id=[new_scene(part, chapter, f"Scene {n}", p) for n, p in enumerate(pieces, 1)][0])
 
 
-# the local model looks after the approved story: it compares text with it. Rewind only leaves the question here; helper.py hands it over. An answer never changes any text.
+# the local model looks after the approved story: it compares text with it. Cowriter Desk only leaves the question here; helper.py hands it over. An answer never changes any text.
 READS = 12000
 def facts_for(text):
     """The approved facts closest to this scene: first those whose name is in it, then by shared words."""
@@ -626,7 +626,7 @@ def overview():
         dirs[:] = [d for d in dirs if not d.startswith(".")]; bits = Path(folder).relative_to(base).parts
         for n in names:
             rel = str(Path(folder, n).relative_to(base))
-            if bits[:1] == ("bible",) and n.endswith(".json"): out["records"][bits[1]] = out["records"].get(bits[1], 0) + 1
+            if bits[:1] == ("atlas",) and n.endswith(".json"): out["records"][bits[1]] = out["records"].get(bits[1], 0) + 1
             elif bits[-1:] == ("chapters",) and n.endswith(".md"):
                 try: out["words"] += words(c.read_text(base, rel)); out["chapters"] += 1
                 except (OSError, ValueError): continue

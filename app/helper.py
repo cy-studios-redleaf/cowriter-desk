@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hands writing questions to the local model and takes the answers back, over the SSH line that a second computer opens.
 
-Rewind itself never connects to your other computers. One JSON object per line: questions go out, answers and "alive" come in.
+Cowriter Desk itself never connects to your other computers. One JSON object per line: questions go out, answers and "alive" come in.
 An answer can only fill in the question it belongs to; nothing here can touch a scene or the story."""
 import json, os, select, sqlite3, sys, time
 from pathlib import Path

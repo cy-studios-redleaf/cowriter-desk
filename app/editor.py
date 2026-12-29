@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewind editor: the only code that may change novels/.
+"""Cowriter Desk editor: the only code that may change novels/.
 
   editor.py serve    answer the app, watch the drop folder, and file work that BOTH writers approved
   editor.py import   add ideas from a JSON list on standard input; neither writer has approved them yet
@@ -160,11 +160,11 @@ def act(user, ask, dropped=False):
 def finish(folder, meta, text, st, place, action, user=None, words="", commit=None):
     done = c.ROOT / "review" / ".decided"; done.mkdir(exist_ok=True); write(folder / "status.json", json.dumps({**st, "decision": action, "by": user, "note": words, "commit": commit}, indent=1))
     os.rename(folder, done / folder.name); place.unlink(missing_ok=True); record(action=action, by=user, id=folder.name, number=st["number"], sha256=st["sha256"], commit=commit, edited=st["edited"], ok=st["ok"])
-    word = {"filed": "Approved by both of you, and now in the story", "return": f"Sent back by {FIRST.get(user)}", "reject": f"Not used ({FIRST.get(user, 'Rewind')})"}[action]
+    word = {"filed": "Approved by both of you, and now in the story", "return": f"Sent back by {FIRST.get(user)}", "reject": f"Not used ({FIRST.get(user, 'Cowriter Desk')})"}[action]
     body = f"# {meta['type']}: {meta.get('heading') or meta['title']}\n\n**Decision:** {word}\n**Number:** R-{st['number']:04d}\n**Written by:** {c.WRITERS[meta['writer']]}\n"
     for who, when in st["ok"].items(): body += f"**Approved by {FIRST[who]}:** {when} (UTC)\n"
     if st["edited"]: body += "**Edited by:** " + ", ".join(sorted({FIRST[e["who"]] for e in st["edited"]})) + "\n"
-    if words: body += f"\n## Note from {FIRST.get(user, "Rewind")}\n\n{words}\n"
+    if words: body += f"\n## Note from {FIRST.get(user, "Cowriter Desk")}\n\n{words}\n"
     if action == "filed" and st["edited"]: body += f"\n## The version that went into the story\n\n{text}"
     for w in (c.WRITERS if action == "filed" and not meta.get("import") else [] if meta.get("import") else [meta["writer"]]): receipt(w, f"R-{st['number']:04d}-{action}-{meta['title']}", body)
 
@@ -195,9 +195,9 @@ def put(meta, text, st):
     place = base / c.target(meta["type"], meta["part"], meta["title"])
     if any(p.is_symlink() for p in (place, *place.parents)): raise PermissionError("link in the way")
     place.parent.mkdir(parents=True, exist_ok=True); paths = [place]
-    if meta["type"] in c.BIBLE:
+    if meta["type"] in c.ATLAS:
         try: rec = json.loads(place.read_text())
-        except FileNotFoundError: rec = {"id": meta["title"], "name": meta.get("name_shown") or meta["title"].replace("-", " ").capitalize(), "category": c.BIBLE[meta["type"]], "aliases": [], "entries": []}
+        except FileNotFoundError: rec = {"id": meta["title"], "name": meta.get("name_shown") or meta["title"].replace("-", " ").capitalize(), "category": c.ATLAS[meta["type"]], "aliases": [], "entries": []}
         rec["aliases"] = sorted({*rec["aliases"], *meta.get("aliases", [])})
         have = {e["id"]: e for e in rec["entries"]}; builds = [b for b in meta.get("builds_on", []) if re.fullmatch(r"R-\d{4,}", b)]
         rec["entries"].append({"id": number, "heading": meta.get("heading"), "text": text.strip(), "part": meta["part"], "author": meta["writer"], "created": meta["received"], "origin": meta.get("origin"),
@@ -276,7 +276,7 @@ def similar(text, title, skip=None):
     """Plain word overlap with what is already in the story or waiting. A hint, not a verdict."""
     words = lambda s: {w for w in re.findall(r"[^\W\d_]{4,}", s.lower())} - STOP; mine = words(text + " " + title); out = []
     if len(mine) < 3: return out
-    pool = [("in the story", str(p.relative_to(c.ROOT / "novels")), e.get("heading") or r["name"], e["text"], e["id"]) for p in (c.ROOT / "novels" / "bible").rglob("*.json") if not p.is_symlink() for r in [json.loads(p.read_text())] for e in r["entries"] if e["status"] == "approved"]
+    pool = [("in the story", str(p.relative_to(c.ROOT / "novels")), e.get("heading") or r["name"], e["text"], e["id"]) for p in (c.ROOT / "novels" / "atlas").rglob("*.json") if not p.is_symlink() for r in [json.loads(p.read_text())] for e in r["entries"] if e["status"] == "approved"]
     for where, path, head, body, number in pool:
         theirs = words(body + " " + head); both = mine & theirs
         if theirs and len(both) >= 3 and (score := len(both) / min(len(mine), len(theirs))) >= .3: out.append({"where": where, "path": path, "heading": head, "number": number, "text": body[:400], "score": round(score, 2)})
@@ -363,10 +363,10 @@ def collect():
         keep = STATE / "librarian" / p.name
         if not re.fullmatch(c.ITEM, p.stem) or p.is_symlink() or not keep.exists(): p.unlink(); continue
         job = json.loads(keep.read_text()); out = json.loads(p.read_text()); whole = flat(job["text"]); made = 0
-        known = {q.stem for q in (c.ROOT / "novels" / "bible").rglob("*.json")}
+        known = {q.stem for q in (c.ROOT / "novels" / "atlas").rglob("*.json")}
         for x in out.get("pieces", [])[:500]:
             title = c.slug(x["subject"]); near = [k for k in known if k != title and difflib.SequenceMatcher(None, k, title).ratio() > .82]
-            if not title or x["type"] not in c.BIBLE or flat(x["text"]) not in whole: continue
+            if not title or x["type"] not in c.ATLAS or flat(x["text"]) not in whole: continue
             create(job["writer"], {"type": x["type"], "part": job["part"], "title": title, "text": x["text"], "heading": x["subject"]}, **{"import": True, "source": job["source"], "received": job.get("received") or now(), "sorted": {"by": f"the Librarian ({str(out.get('version'))[:80]})", "why": "; ".join(["this clashes with something else in the same text"] * bool(x.get("clash")) + [f"may be the same as {n}" for n in near[:2]])}}); made += 1
         left = "\n".join(f"- {flat(str(l))}" for l in out.get("left", [])[:400])
         receipt(job["writer"], f"broken-into-ideas-{c.slug(job['source'])[:50]}", f"# Broken into ideas: {job['source']}\n\n" + (f"**Problem:** {out['error']}\n" if out.get("error") else f"**Ideas waiting for approval:** {made}\n\nThe Librarian can miss things. These sentences were left out:\n\n{left or '- none'}\n")); p.unlink(); keep.unlink()

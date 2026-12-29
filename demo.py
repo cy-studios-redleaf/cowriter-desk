@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Try Rewind on your own computer: python3 demo.py, then open http://localhost:8399 in Chrome, Edge or Firefox.
+"""Try Cowriter Desk on your own computer: python3 demo.py, then open http://localhost:8399 in Chrome, Edge or Firefox.
 
 Everything lives in a temporary folder and is deleted when you press Ctrl+C. The story in it is made up.
 Add --model NAME to connect a local model you already have in Ollama, for example: python3 demo.py --model qwen2.5:7b"""
@@ -39,7 +39,7 @@ def reader():
 threading.Thread(target=reader, daemon=True).start(); relay = None
 if a.model: relay = subprocess.Popen([sys.executable, "-B", str(HERE / "assistant/relay.py")], env={**os.environ, "OLLAMA_URL": a.ollama, "OLLAMA_MODEL": a.model, "RELAY_LINE": json.dumps([sys.executable, "-B", str(HERE / "app/helper.py")])})
 print(f"""
-  Rewind demo: http://localhost:{a.port}
+  Cowriter Desk demo: http://localhost:{a.port}
   Sign in as   alex  or  sam      password: demo-password-1
   When alex approves sam's work, the approval password is: demo-approval-1
   Local model: {a.model or 'not connected (add --model NAME)'}. Dictation and reading aloud need extra setup, so they do not work in the demo.

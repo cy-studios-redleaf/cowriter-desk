@@ -1,4 +1,4 @@
-"""Shared rules for Rewind: names, folders and safe file handling."""
+"""Shared rules for Cowriter Desk: names, folders and safe file handling."""
 import errno, hashlib, os, re, stat, unicodedata
 from pathlib import Path
 
@@ -6,7 +6,7 @@ ROOT = Path(os.environ.get("REWIND_ROOT", "/srv/rewind"))
 WRITERS = {"alex": "Alex Example", "sam": "Sam Example"}
 TYPES = ("character", "plot", "setting", "world", "economy", "ecosystem", "timeline", "chapter", "note")
 PARTS = {"prequel": "prequel", "main": "main-story", "sequel": "sequel", "epilogue": "epilogue", "series": None}
-BIBLE = {"character": "characters", "plot": "plots", "setting": "settings", "world": "worldbuilding", "economy": "economies", "ecosystem": "ecosystems", "timeline": "timelines"}
+ATLAS = {"character": "characters", "plot": "plots", "setting": "settings", "world": "worldbuilding", "economy": "economies", "ecosystem": "ecosystems", "timeline": "timelines"}
 ITEM = r"\d{8}-\d{6}-[0-9a-f]{8}"
 AUDIO = (".wav", ".mp3", ".m4a", ".mp4", ".aac", ".ogg", ".oga", ".opus", ".flac", ".webm", ".wma")
 DOCS = (".md", ".txt", ".docx", ".pdf")
@@ -28,7 +28,7 @@ def parse_name(name):
 
 def target(kind, part, title):
     """Where approved work lives, relative to novels/. Chapters and notes are files; everything else is a record that grows."""
-    if kind in BIBLE: return Path("bible") / BIBLE[kind] / title / f"{title}.json"
+    if kind in ATLAS: return Path("atlas") / ATLAS[kind] / title / f"{title}.json"
     base = Path("series") / PARTS[part] if PARTS[part] else Path("series")
     return base / ("chapters" if kind == "chapter" else "notes") / f"{title}.md"
 

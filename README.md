@@ -1,4 +1,4 @@
-# Rewind
+# Cowriter Desk
 
 A private writing room for two authors. You each write on your own desk, and nothing joins the story until you have both approved it.
 
@@ -9,7 +9,7 @@ A private writing room for two authors. You each write on your own desk, and not
 - **Write.** Chapters and scenes, saved as you type, with earlier versions kept. If a scene changes on two devices, you get both copies.
 - **Dictate.** Speech becomes text on your own computer.
 - **Review.** Both writers approve every change. Either one can pull it back for two minutes, or ask to undo it later.
-- **Story bible.** Characters, places, plots and timelines, made only of facts you both approved, each with its author and date.
+- **Story Atlas.** Characters, places, plots and timelines, made only of facts you both approved, each with its author and date.
 - **Ask.** Search the story and get its exact words back, with the source.
 
 ![The writing desk, with a chapter outline on the left and a scene on the right](docs/write.png)
@@ -18,9 +18,9 @@ A private writing room for two authors. You each write on your own desk, and not
 
 ![The local model makes notes and checks facts, the two writers decide, and each writer's own AI takes the hard questions](docs/who-does-what.svg)
 
-A small model on your own computer does the simple jobs. For harder ones, such as plot holes, Rewind makes a short prompt that you paste into your own Claude, Gemini, Copilot or ChatGPT. It shows the approximate token count first, and you can select a passage to send less. Rewind stores no API keys and sends nothing to those companies itself.
+A small model on your own computer does the simple jobs. For harder ones, such as plot holes, Cowriter Desk makes a short prompt that you paste into your own Claude, Gemini, Copilot or ChatGPT. It shows the approximate token count first, and you can select a passage to send less. Cowriter Desk stores no API keys and sends nothing to those companies itself.
 
-![The two helpers: a prompt for your own AI, and the local model's check against the story bible](docs/helpers.png)
+![The two helpers: a prompt for your own AI, and the local model's check against the Story Atlas](docs/helpers.png)
 
 This picture shows a real answer from a 7B model. It found both mistakes planted in the scene (Mara cannot swim, and the bridge burned down), and it also raised a false alarm about Elias. Treat its answers as things to check. Each point must quote words that really are in your scene, or it is thrown away.
 
@@ -29,8 +29,8 @@ This picture shows a real answer from a 7B model. It found both mistakes planted
 You need Linux, Python 3.12 or newer, and Git.
 
 ```bash
-git clone https://github.com/cy-studios-redleaf/rewind-app.git
-cd rewind-app
+git clone https://github.com/cy-studios-redleaf/cowriter-desk.git
+cd cowriter-desk
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python demo.py
@@ -55,7 +55,7 @@ The picture shows the setup this app was written for. The code does its part:
 - The web app never writes to the story. It asks a separate program, the editor, which checks both approvals.
 - Text is always shown as text. A strict content security policy blocks inline scripts and outside sites.
 - Passwords are stored as Argon2 hashes, and repeated wrong guesses are slowed down.
-- The relay connects in to fetch questions, so Rewind needs no way out to your network.
+- The relay connects in to fetch questions, so Cowriter Desk needs no way out to your network.
 
 The rest depends on how you install it. **This repository has no installer.** Before you use it for real, run each program under its own system account, give only the editor write access to the story, put the app behind HTTPS on a private network, and set up backups. Don't put it on the open internet.
 
@@ -75,6 +75,13 @@ The rest depends on how you install it. **This repository has no installer.** Be
 The two writers are called `alex` and `sam` in the code. To change the names or the parts of your story, start with `app/common.py`. The names also appear in the other programs.
 
 All names, places and story text here are made up.
+
+This project was first published as Rewind. System paths, service names and settings in the code still start with `rewind`.
+
+## Credits
+
+- Created with [@maplelionrs-lgtm](https://github.com/maplelionrs-lgtm), co-author and co-creator.
+- The writing desk and Story Atlas were inspired by ENJIN Writer, also by [@maplelionrs-lgtm](https://github.com/maplelionrs-lgtm). No ENJIN Writer code is included here.
 
 ## Licence
 

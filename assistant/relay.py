@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Runs on a second computer: carries writing questions from Rewind to a local model in Ollama, and the answers back.
-Rewind's network rules stay closed; this opens the line from outside. Logs never contain story text."""
+"""Runs on a second computer: carries writing questions from Cowriter Desk to a local model in Ollama, and the answers back.
+Cowriter Desk's network rules stay closed; this opens the line from outside. Logs never contain story text."""
 import json, os, re, subprocess, sys, threading, time, urllib.request
 OLLAMA = os.environ.get("OLLAMA_URL", "http://localhost:11434"); MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 LINE = json.loads(os.environ["RELAY_LINE"]) if "RELAY_LINE" in os.environ else ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3", "rewind@rewind", "sudo -n -u rewind-web /usr/bin/python3 -I -B /opt/rewind/app/helper.py"]
@@ -22,7 +22,7 @@ def chat(text, limit=500, shape=None):
 def plain(text): return " ".join(re.sub(r"[\u2018\u2019]", "'", re.sub(r"[\u201c\u201d]", '"', text)).split()).lower().strip(" .\"'")
 def continuity(scene, facts):
     """One fact at a time, and a point only counts if its quote really is in the scene."""
-    if not facts: return "No approved facts in the story bible match this scene yet, so there is nothing to compare it with."
+    if not facts: return "No approved facts in the Story Atlas match this scene yet, so there is nothing to compare it with."
     text = {"type": "string"}; keys = ["fact_means", "scene_shows", "verdict"]; out = []; missed = []
     shape = {"type": "object", "properties": {"fact_means": text, "scene_shows": text, "verdict": {"type": "string", "enum": ["BREAKS", "FITS", "SILENT"]}}, "required": keys}
     for f in facts:
@@ -71,7 +71,7 @@ def main():
         try: out = {"id": d["id"], "ok": True, "answer": answer(d)}
         except (OSError, ValueError, KeyError) as e: out = {"id": d["id"], "ok": False, "answer": "the local model could not answer. Please try again."}; print(f"problem: {type(e).__name__}", flush=True)
         send(out); print(f"{d['kind']} {'answered' if out['ok'] else 'failed'} in {time.time() - began:.0f} s", flush=True)
-    sys.exit("the line to Rewind closed")
+    sys.exit("the line to Cowriter Desk closed")
 
 
 if __name__ == "__main__": main()

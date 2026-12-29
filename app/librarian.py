@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewind Librarian: sorts text. It never writes any. Runs without a network, reads only its own job folder.
+"""Cowriter Desk Librarian: sorts text. It never writes any. Runs without a network, reads only its own job folder.
 
 Code cuts the text into sentences. The model only labels each one, so every idea it hands back is the writer's exact words."""
 import json, os, re, subprocess, sys, time, urllib.request

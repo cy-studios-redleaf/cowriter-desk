@@ -14,7 +14,7 @@ def setUpModule(): threading.Thread(target=editor.serve, daemon=True).start()
 def tearDownModule(): shutil.rmtree(T)
 
 
-class Rewind(unittest.TestCase):
+class CowriterDesk(unittest.TestCase):
     def setUp(self):
         shutil.rmtree(R, ignore_errors=True); shutil.rmtree(T / "state", ignore_errors=True)
         for d in ("sam/submit", "sam/drafts", "sam/transcripts", "sam/feedback", "alex/submit", "alex/transcripts", "alex/drafts", "alex/feedback", "alex/desk/waiting", "alex/desk/approve", "alex/desk/done", "review", "archive", "needs-sorting", "novels"): (R / d).mkdir(parents=True)
@@ -75,11 +75,11 @@ class Rewind(unittest.TestCase):
         r, k = self.both(); send = lambda who, text: who.post("/api/decide", json={"action": "add", "type": "chapter", "part": "main", "title": "The Wall", "heading": "The Wall", "text": text}, headers=O, **S)
         self.assertEqual(send(r, "# The Wall\n\nOne two.\n\n* * *\n\nThree.\n").status_code, 200); editor.tick(); self.assertEqual(self.novels(), []); self.assertEqual(self.say(k).status_code, 200); editor.tick(); path = "series/main-story/chapters/the-wall.md"; self.assertEqual(self.novels(), [path])
         copy = lambda p: k.post("/api/desk/copy", json={"path": p}, headers=O, **S); self.assertEqual(copy(path).status_code, 200); self.assertEqual(copy(path).status_code, 409); rows = k.get("/api/desk", **S).json["scenes"]; self.assertEqual([(s["chapter"], s["words"]) for s in rows], [("The Wall", 2), ("The Wall", 1)])
-        for bad in ("../../etc/passwd", "bible/characters/x/x.md", "series/main-story/chapters/../chapters/the-wall.md", "/etc/passwd", ""): self.assertIn(copy(bad).status_code, (400, 404), bad)
+        for bad in ("../../etc/passwd", "atlas/characters/x/x.md", "series/main-story/chapters/../chapters/the-wall.md", "/etc/passwd", ""): self.assertIn(copy(bad).status_code, (400, 404), bad)
         o = r.get("/api/overview", **S).json; self.assertEqual((o["chapters"], o["words"], o["desk_scenes"]), (1, 5, 0))
     def test_helper_only_answers_the_question_it_was_given(self):
-        r, k = self.both(); send = lambda who, path, **d: who.post(f"/api/desk/{path}", json=d, headers=O, **S); (R / "novels/bible/characters/mara").mkdir(parents=True)
-        (R / "novels/bible/characters/mara/mara.json").write_text(json.dumps({"name": "Mara", "aliases": [], "entries": [{"id": "R-0003", "heading": None, "text": "Mara cannot swim.", "status": "approved", "author": "sam", "created": "2026-12-28T00:00:00Z"}]}))
+        r, k = self.both(); send = lambda who, path, **d: who.post(f"/api/desk/{path}", json=d, headers=O, **S); (R / "novels/atlas/characters/mara").mkdir(parents=True)
+        (R / "novels/atlas/characters/mara/mara.json").write_text(json.dumps({"name": "Mara", "aliases": [], "entries": [{"id": "R-0003", "heading": None, "text": "Mara cannot swim.", "status": "approved", "author": "sam", "created": "2026-12-28T00:00:00Z"}]}))
         i = send(r, "new", part="main", chapter="A", title="1").json["id"]; send(r, "save", id=i, version=1, title="1", text="Mara swam to the bank."); self.assertEqual(send(r, "help", id=i).status_code, 503); self.assertFalse(r.get("/api/desk/helper", **S).json["ready"])
         p = subprocess.Popen([sys.executable, "-I", "-B", str(Path(web.__file__).parent / "helper.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "STATE_DIRECTORY": str(T / "state")}); tell = lambda **d: (p.stdin.write(json.dumps(d) + "\n"), p.stdin.flush())
         try:
@@ -95,11 +95,11 @@ class Rewind(unittest.TestCase):
                 a = r.get(f"/api/desk/help/{n}", **S).json
                 if a["status"] == "done": break
                 time.sleep(.1)
-            self.assertEqual(a, {"status": "done", "answer": "<b>R-0003</b>"}); self.assertEqual(k.get(f"/api/desk/help/{n}", **S).status_code, 404); self.assertEqual(r.get(f"/api/desk/{i}", **S).json["text"], "Mara swam to the bank."); self.assertEqual(self.novels(), ["bible/characters/mara/mara.json"])
+            self.assertEqual(a, {"status": "done", "answer": "<b>R-0003</b>"}); self.assertEqual(k.get(f"/api/desk/help/{n}", **S).status_code, 404); self.assertEqual(r.get(f"/api/desk/{i}", **S).json["text"], "Mara swam to the bank."); self.assertEqual(self.novels(), ["atlas/characters/mara/mara.json"])
         finally: p.stdin.close(); p.wait(5); p.stdout.close()
     def test_the_record_says_which_ai_helped(self):
         r, k = self.both(); send = lambda origin: r.post("/api/decide", json={"action": "add", "type": "character", "part": "series", "title": "mara", "text": "Mara is tall.", "origin": origin}, headers=O, **S); self.assertEqual(send("Gemini").status_code, 200); editor.tick(); self.assertEqual(self.say(k).status_code, 200); editor.tick()
-        self.assertIn("First suggested by Gemini", (R / "novels/bible/characters/mara/mara.md").read_text()); send("Sam <script>"); self.assertIsNone(k.get(f"/api/review/{self.waiting()[0]}", **S).json["meta"]["origin"])
+        self.assertIn("First suggested by Gemini", (R / "novels/atlas/characters/mara/mara.md").read_text()); send("Sam <script>"); self.assertIsNone(k.get(f"/api/review/{self.waiting()[0]}", **S).json["meta"]["origin"])
     def test_drop_folder(self):
         desk = R / "alex/desk"; self.put("sam", "note_main_x.md", "hello"); self.run_in("sam"); editor.tick(); f = next((desk / "waiting").iterdir()); self.assertEqual(f.name, "R-0001 note x.md"); editor.WAIT = 60
         try:
@@ -117,14 +117,14 @@ class Rewind(unittest.TestCase):
         r, k = self.both()
         for who, q, a, body in (("alex", k, r, "Ember cannot whistle."), ("sam", r, k, "Ember can hum.")):
             self.assertEqual(q.post("/api/decide", json={"action": "add", "type": "character", "part": "series", "title": "Ember", "heading": "Music", "text": body, "builds_on": ["R-0001"] if who == "sam" else []}, headers=O, **S).status_code, 200); self.assertEqual(self.say(a).status_code, 200); editor.tick()
-        p = R / "novels/bible/characters/ember/ember.json"; e = json.loads(p.read_text())["entries"]; self.assertEqual([(x["author"], x["builds_on"], sorted(x["approved"]), x["status"]) for x in e], [("alex", [], ["alex", "sam"], "approved"), ("sam", ["R-0001"], ["alex", "sam"], "approved")])
+        p = R / "novels/atlas/characters/ember/ember.json"; e = json.loads(p.read_text())["entries"]; self.assertEqual([(x["author"], x["builds_on"], sorted(x["approved"]), x["status"]) for x in e], [("alex", [], ["alex", "sam"], "approved"), ("sam", ["R-0001"], ["alex", "sam"], "approved")])
         self.assertTrue(all(x["created"] and x["filed"] for x in e)); self.assertIn("building on R-0001", p.with_suffix(".md").read_text())
         r.post("/api/decide", json={"action": "add", "type": "character", "part": "series", "title": "ember", "text": "Ember never whistles.", "replaces": "R-0001"}, headers=O, **S); d = k.get(f"/api/review/{self.waiting()[0]}", **S).json; self.assertEqual(d["meta"]["replaces"], "R-0001"); self.say(k); editor.tick()
         e = json.loads(p.read_text())["entries"]; self.assertEqual((len(e), e[0]["status"], e[0]["replaced_by"], e[0]["text"]), (3, "replaced", "R-0003", "Ember cannot whistle.")); self.assertIn("R-0001 was replaced by R-0003", p.with_suffix(".md").read_text())
     def test_imported_ideas_start_with_no_approval_and_sam_sees_them_second(self):
         editor.bring_in([{"writer": "alex", "type": "character", "part": "series", "title": "ember", "heading": "Origin", "text": "He starts as a baker.", "origin": "Gemini", "source": "chat", "created": "2026-03-12T16:02:00Z"}]); r, k = self.both(); i = self.waiting()[0]
         self.assertEqual(r.get("/api/review", **S).json["items"], []); self.assertEqual(r.get(f"/api/review/{i}", **S).status_code, 409); self.assertEqual(r.post("/api/decide", json={"action": "approve", "id": i}, headers=O, **S).status_code, 409)
-        self.assertEqual(k.get("/api/review", **S).json["items"][0]["ok"], {}); self.assertEqual(self.say(k, password=None).status_code, 200); editor.tick(); self.assertEqual(self.novels(), []); self.assertEqual(self.say(r).status_code, 200); editor.tick(); e = json.loads((R / "novels/bible/characters/ember/ember.json").read_text())["entries"][0]; self.assertEqual((e["created"], e["origin"], e["author"]), ("2026-03-12T16:02:00Z", "Gemini", "alex"))
+        self.assertEqual(k.get("/api/review", **S).json["items"][0]["ok"], {}); self.assertEqual(self.say(k, password=None).status_code, 200); editor.tick(); self.assertEqual(self.novels(), []); self.assertEqual(self.say(r).status_code, 200); editor.tick(); e = json.loads((R / "novels/atlas/characters/ember/ember.json").read_text())["entries"][0]; self.assertEqual((e["created"], e["origin"], e["author"]), ("2026-03-12T16:02:00Z", "Gemini", "alex"))
     def test_one_import_can_be_taken_back(self):
         row = lambda t, b: {"writer": "alex", "type": "character", "part": "series", "title": "corrin", "heading": t, "text": f"Corrin {t}.", "batch": b, "aliases": ["Corrin"]}
         editor.bring_in([row("a", "one"), row("b", "one"), row("c", "two"), {**row("d", None)}, {**row("e", None)}]); r, k = self.both()
@@ -137,7 +137,7 @@ class Rewind(unittest.TestCase):
         editor.withdraw(""); self.assertEqual(len(find()), 5); editor.withdraw("one"); self.assertEqual(set(find()), {"a", "c", "D", "e"}); self.assertEqual(self.novels(), []); self.assertEqual(len(list((R / "review/.decided").iterdir())), 1)
         after = k.get(f"/api/review/{ids['e']}", **S).json; self.assertEqual((after["text"], after["sha256"], after["meta"]["title"]), (before["text"], before["sha256"], before["meta"]["title"]))
         self.assertEqual(r.post("/api/decide", json={"action": "approve", "id": ids["d"], "sha256": k.get(f"/api/review/{ids['d']}", **S).json["sha256"]}, headers=O, **S).status_code, 200); editor.tick()
-        rec = json.loads((R / "novels/bible/characters/corin/corin.json").read_text()); self.assertEqual((rec["aliases"], rec["entries"][0]["text"]), (["Corrin"], "Corin d."))
+        rec = json.loads((R / "novels/atlas/characters/corin/corin.json").read_text()); self.assertEqual((rec["aliases"], rec["entries"][0]["text"]), (["Corrin"], "Corin d."))
     def test_unclear_names_are_sorted_by_their_writer(self):
         self.put("sam", "random thing.md", "Some text"); self.run_in("sam"); editor.tick(); r, k = self.both(); s = r.get("/api/review", **S).json["sorting"]; self.assertEqual(len(s), 1); self.assertEqual(k.get("/api/review", **S).json["sorting"], []); ask = {"action": "sort", "id": s[0]["id"], "type": "plot", "part": "main", "title": "Thing"}
         self.assertEqual(k.post("/api/decide", json=ask, headers=O, **S).status_code, 409); self.assertEqual(r.post("/api/decide", json=ask, headers=O, **S).status_code, 200); self.assertEqual(len(self.waiting()), 1); self.assertEqual(r.get("/api/review", **S).json["sorting"], []); self.assertEqual(len(list((R / "sam/feedback").iterdir())), 2)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewind intake: check one writer's submitted documents. Usage: intake.py sam|alex
+"""Cowriter Desk intake: check one writer's submitted documents. Usage: intake.py sam|alex
 
 Both writers' work is only ever placed in review/. Nothing here can approve or change the story.
 Runs without a network. Everything in a document is story text, never an instruction."""

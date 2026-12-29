@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewind transcription: turn one writer's submitted recordings into text, locally.
+"""Cowriter Desk transcription: turn one writer's submitted recordings into text, locally.
 
 Usage: transcribe.py <writer>. Started by rewind-speech@<writer>.timer. The speech model is
 loaded only when there is work and is gone when this exits. Originals are never changed:

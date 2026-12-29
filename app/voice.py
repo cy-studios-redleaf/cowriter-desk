@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewind voice: read queued text aloud with Jenny (Dioco), using Piper on this computer. Usage: voice.py sam|alex
+"""Cowriter Desk voice: read queued text aloud with Jenny (Dioco), using Piper on this computer. Usage: voice.py sam|alex
 
 The web app puts plain text in queue/. This turns each piece into queue-free sound in sound/, then exits."""
 import os, re, subprocess, sys, tempfile, wave
