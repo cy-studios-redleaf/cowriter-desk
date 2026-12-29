@@ -1,0 +1,81 @@
+# Rewind
+
+A private writing room for two authors. You each write on your own desk, and nothing joins the story until you have both approved it.
+
+![How a chapter joins the story: write, send to Review, the other writer decides, a two-minute wait, then it is in the story](docs/how-it-works.svg)
+
+## What it does
+
+- **Write.** Chapters and scenes, saved as you type, with earlier versions kept. If a scene changes on two devices, you get both copies.
+- **Dictate.** Speech becomes text on your own computer.
+- **Review.** Both writers approve every change. Either one can pull it back for two minutes, or ask to undo it later.
+- **Story bible.** Characters, places, plots and timelines, made only of facts you both approved, each with its author and date.
+- **Ask.** Search the story and get its exact words back, with the source.
+
+![The writing desk, with a chapter outline on the left and a scene on the right](docs/write.png)
+
+## Who does what
+
+![The local model makes notes and checks facts, the two writers decide, and each writer's own AI takes the hard questions](docs/who-does-what.svg)
+
+A small model on your own computer does the simple jobs. For harder ones, such as plot holes, Rewind makes a short prompt that you paste into your own Claude, Gemini, Copilot or ChatGPT. It shows the approximate token count first, and you can select a passage to send less. Rewind stores no API keys and sends nothing to those companies itself.
+
+![The two helpers: a prompt for your own AI, and the local model's check against the story bible](docs/helpers.png)
+
+This picture shows a real answer from a 7B model. It found both mistakes planted in the scene (Mara cannot swim, and the bridge burned down), and it also raised a false alarm about Elias. Treat its answers as things to check. Each point must quote words that really are in your scene, or it is thrown away.
+
+## Try it
+
+You need Linux, Python 3.12 or newer, and Git.
+
+```bash
+git clone https://github.com/cy-studios-redleaf/rewind-app.git
+cd rewind-app
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python demo.py
+```
+
+Open http://localhost:8399 in Chrome, Edge or Firefox. Sign in as `alex` or `sam` with `demo-password-1`. The demo uses a temporary folder and deletes it when you press Ctrl+C.
+
+If you use [Ollama](https://ollama.com), connect a model you already have:
+
+```bash
+.venv/bin/python demo.py --model qwen2.5:7b
+```
+
+Dictation and reading aloud don't work in the demo. They need a speech model (faster-whisper), a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice and FFmpeg. PDF uploads need `pdftotext`.
+
+## How it stays private
+
+![Writers connect over a private network, a relay connects in for the local model, and there is no link to AI companies](docs/private-by-design.svg)
+
+The picture shows the setup this app was written for. The code does its part:
+
+- The web app never writes to the story. It asks a separate program, the editor, which checks both approvals.
+- Text is always shown as text. A strict content security policy blocks inline scripts and outside sites.
+- Passwords are stored as Argon2 hashes, and repeated wrong guesses are slowed down.
+- The relay connects in to fetch questions, so Rewind needs no way out to your network.
+
+The rest depends on how you install it. **This repository has no installer.** Before you use it for real, run each program under its own system account, give only the editor write access to the story, put the app behind HTTPS on a private network, and set up backups. Don't put it on the open internet.
+
+## What's in here
+
+| Path | What it is |
+|---|---|
+| `app/web.py`, `app/static/` | The web app |
+| `app/editor.py` | Approvals, history and filing |
+| `app/intake.py` | Reads uploaded documents safely |
+| `app/transcribe.py`, `app/voice.py` | Speech to text, and text to speech |
+| `app/librarian.py` | Splits long text into single ideas, using a small model |
+| `app/helper.py`, `assistant/relay.py` | The two ends of the link to the local model |
+| `demo.py` | The demo |
+| `tests/` | `python tests/test_app.py` and `python tests/test_transcribe.py` |
+
+The two writers are called `alex` and `sam` in the code. To change the names or the parts of your story, start with `app/common.py`. The names also appear in the other programs.
+
+All names, places and story text here are made up.
+
+## Licence
+
+[MIT](LICENSE). Models, voices and libraries you install have their own licences.

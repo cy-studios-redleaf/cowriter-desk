@@ -1,0 +1,24 @@
+:root{color-scheme:light dark;--bg:#f6f3ec;--ink:#1f2529;--card:#fff;--line:#d5cec0;--go:#1d5c74;--on:#fff;--bad:#a5332a;--add:#dff0dc;--cut:#f8dedb}
+@media(prefers-color-scheme:dark){:root:not([data-look=light]){--bg:#161b1f;--ink:#e9e6df;--card:#20272d;--line:#3a444c;--go:#8cc8dd;--on:#10212a;--bad:#f09a90;--add:#21402a;--cut:#4a2826}}
+:root[data-look=dark]{color-scheme:dark;--bg:#161b1f;--ink:#e9e6df;--card:#20272d;--line:#3a444c;--go:#8cc8dd;--on:#10212a;--bad:#f09a90;--add:#21402a;--cut:#4a2826}:root[data-look=light]{color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
+header{background:#1d2a35;color:#fff;padding:.6rem 1rem;display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center}h1{font-size:1.2rem;margin:0}nav{display:flex;flex-wrap:wrap;gap:.3rem}
+nav button{background:none;color:#fff;border:1px solid transparent;padding:.4rem .7rem}nav button[aria-current]{border-color:#f0b75a}
+main{max-width:50rem;margin:0 auto;padding:1rem 1rem 6rem}section,.item{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin:0 0 1rem}h2{font-size:1.15rem;margin:0 0 .6rem}
+button,input,select,textarea{font:inherit;border-radius:8px;border:1px solid var(--line);padding:.6rem .8rem;color:inherit;background:var(--card);max-width:100%}button{cursor:pointer}
+.go{background:var(--go);color:var(--on);border:0}.bad{color:var(--bad)}:focus-visible{outline:3px solid #f0b75a;outline-offset:2px}
+label{display:block;margin:.5rem 0}label input,label select,label textarea{display:block;width:100%}textarea{min-height:14rem}.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.6rem 0}
+.big{font-size:1.25rem;padding:1.1rem 1.6rem}.clock{font-size:1.8rem;font-variant-numeric:tabular-nums}meter{width:100%;height:1.2rem}ul{list-style:none;padding:0;margin:0}li button{width:100%;text-align:left;margin:.15rem 0;overflow-wrap:anywhere}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;font-family:Georgia,serif}.add{background:var(--add)}.cut{background:var(--cut)}.small{font-size:.9rem;opacity:.8}
+#note{position:fixed;left:1rem;right:1rem;bottom:.6rem;margin:0 auto;max-width:48rem;background:#1d2a35;color:#fff;border-radius:8px;padding:.7rem 1rem}#note:empty{display:none}
+
+.hit{border-left:3px solid #8aa;padding:.2rem .8rem;margin:.8rem 0}.qa{border-bottom:1px solid #8886;margin-bottom:1rem;padding-bottom:.6rem}.q{font-weight:bold}
+textarea.prompt{width:100%;min-height:11rem;font-size:1.05rem}textarea.note{min-height:5rem;height:6rem}
+
+#look{margin-left:auto;background:none;color:#fff;border-color:#ffffff55;padding:.3rem .7rem;font-size:.9rem}.between{justify-content:space-between}.quiet{padding:.3rem .6rem;font-size:.9rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.6rem}.tile{text-align:left}.tile b{display:block;font-size:1.5rem;font-variant-numeric:tabular-nums}
+main.wide{max-width:82rem}.desk{display:grid;gap:1rem;align-items:start}.desk section{margin:0;min-width:0}.chapter{border-top:1px solid var(--line);padding:.4rem 0}.outline [aria-current]{border-color:var(--go);box-shadow:inset 4px 0 var(--go)}
+.pane>input{width:100%;font-size:1.3rem;font-weight:bold}textarea.page{width:100%;min-height:62vh;margin-top:.6rem;padding:1.2rem max(1rem,calc(50% - 21rem));font:1.15rem/1.75 Georgia,serif;resize:vertical}
+@media(min-width:60rem){.desk{grid-template-columns:19rem minmax(0,1fr)}.outline{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}}main.focus .outline{display:none}main.focus .desk{grid-template-columns:minmax(0,1fr)}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;max-width:min(30rem,92vw)}
+.helper{border-top:1px solid var(--line);margin-top:1rem;padding-top:.6rem}.helper summary{font-weight:bold}.helper .row label{flex:1 1 12rem}.tick input{display:inline;width:auto}.helper a{color:var(--go)}.on{color:var(--go);opacity:1}button:disabled{opacity:.5}
