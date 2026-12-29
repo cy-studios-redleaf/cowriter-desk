@@ -18,10 +18,11 @@ import subprocess
 import sys
 import time
 
+import common as c
+
 ROOT = Path(os.environ.get("REWIND_ROOT", "/srv/rewind"))
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rewind-speech"))
 MODEL = os.environ.get("REWIND_MODEL", "/opt/rewind/models/faster-whisper-small")
-WRITERS = {"sam": "Sam Example", "alex": "Alex Example"}
 AUDIO = {".wav", ".mp3", ".m4a", ".mp4", ".aac", ".ogg", ".oga", ".opus", ".flac", ".webm", ".wma"}
 LANGUAGES = {"en": "English", "ja": "Japanese"}
 NAMES = os.environ.get("REWIND_NAMES", "")      # names in the story, so that English dictation spells them right
@@ -129,7 +130,7 @@ def recognise(model, sound):
 
 def document(writer, name, sha, when, result):
     language, sure, length, paragraphs = result
-    lines = ["---", f"author: {json.dumps(WRITERS[writer])}", f"date: {when:%Y-%m-%dT%H:%M:%SZ}",
+    lines = ["---", f"author: {json.dumps(c.WRITERS[writer])}", f"date: {when:%Y-%m-%dT%H:%M:%SZ}",
              f"original_file: {json.dumps(name)}", f"original_sha256: {sha}",
              f"language: {language}  # {LANGUAGES[language]}, {sure:.0%} sure", f'length: "{clock(length)}"',
              "kind: raw transcript, not corrected", "---", ""]
@@ -189,7 +190,7 @@ def keep_original(writer, name, handle, sha, when):
 
 
 def main(writer):
-    if writer not in WRITERS:
+    if writer not in c.WRITERS:
         log(f"unknown writer {shown(writer)}")
         return 2
     record = STATE / f"failed-{writer}.json"

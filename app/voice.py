@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cowriter Desk voice: read queued text aloud with Jenny (Dioco), using Piper on this computer. Usage: voice.py sam|alex
+"""Cowriter Desk voice: read queued text aloud with Jenny (Dioco), using Piper on this computer. Usage: voice.py <writer>
 
 The web app puts plain text in queue/. This turns each piece into queue-free sound in sound/, then exits."""
 import os, re, subprocess, sys, tempfile, wave
@@ -36,5 +36,5 @@ def main(base):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("sam", "alex"): sys.exit(2)
+    if len(sys.argv) != 2 or not re.fullmatch(r"[a-z][a-z0-9-]{1,30}", sys.argv[1]): sys.exit(2)
     os.umask(0o007); main(Path(os.environ["STATE_DIRECTORY"]))

@@ -1,4 +1,5 @@
-import importlib.util, os, pathlib, tempfile, time, unittest, io
+import importlib.util, os, pathlib, sys, tempfile, time, unittest, io
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "app"))
 spec = importlib.util.spec_from_file_location("t", pathlib.Path(__file__).resolve().parent.parent / "app" / "transcribe.py"); t = importlib.util.module_from_spec(spec); spec.loader.exec_module(t)
 
 class Speech(unittest.TestCase):

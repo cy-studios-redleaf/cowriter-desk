@@ -3,7 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 T = Path(tempfile.mkdtemp()); R = T / "root"
 os.environ.update(REWIND_ROOT=str(R), REWIND_STATE=str(T / "state"), STATE_DIRECTORY=str(T / "state"), REWIND_APPROVER=str(T / "approver"), REWIND_USERS=str(T / "users"),
-                  REWIND_SOCKET=str(T / "sock"), REWIND_SETTLE="-9", REWIND_WAIT="0", REWIND_HOST="r.test", REWIND_VOICE_STATE=str(T / "voice-"), REWIND_LIBRARIAN=str(T / "lib"))
+                  REWIND_SOCKET=str(T / "sock"), REWIND_SETTLE="-9", REWIND_WAIT="0", REWIND_HOST="r.test", REWIND_VOICE_STATE=str(T / "voice-"), REWIND_LIBRARIAN=str(T / "lib"), REWIND_PROJECT=str(T / "none.json"))
 from argon2 import PasswordHasher
 import common as c, editor, intake, web
 H = PasswordHasher(time_cost=1, memory_cost=1024); web.QUOTA = 1 << 30; web.SPARE = 0

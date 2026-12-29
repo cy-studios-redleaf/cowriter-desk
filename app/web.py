@@ -58,11 +58,12 @@ def own():
 
 def users():
     """Who may sign in. /etc/rewind decides that; a password someone chose in the app counts only for the exact record it replaced,
-    so a new password or a cut-off set by Alex always wins. A starter password is a record with an end time."""
+    so a new password or a cut-off set by the owner always wins. A starter password is a record with an end time."""
     try: known = json.loads(USERS.read_text())
     except FileNotFoundError: known = {}
     mine = own(); out = {}; g.starter = {}
     for name, record in known.items():
+        if name not in c.P.active: continue
         base = record["hash"] if isinstance(record, dict) else record
         if mine.get(name, {}).get("for") == stamp(base): out[name] = mine[name]["hash"]
         else:
@@ -78,7 +79,7 @@ def stamp(record): return hashlib.sha256(record.encode()).hexdigest()[:16]     #
 def gate():
     if request.host.split(":")[0] != HOST: raise Stop(421, "Wrong address")
     if request.method not in ("GET", "HEAD") and request.headers.get("Origin") != ORIGIN: raise Stop(403, "Refused")
-    g.user = None
+    g.user = None; c.refresh()
     token = request.cookies.get("__Host-rewind")
     if token:
         row = db().execute("SELECT * FROM session WHERE key=?", (hashlib.sha256(token.encode()).hexdigest(),)).fetchone(); now = time.time(); known = users()
@@ -87,6 +88,7 @@ def gate():
             if now - row["seen"] > 300: db().execute("UPDATE session SET seen=? WHERE id=?", (now, row["id"]))
     if request.path.startswith("/api/") and request.path != "/api/login" and not g.user: raise Stop(401, "Please sign in")
     if g.user and g.user in g.starter and request.path.startswith("/api/") and request.path not in ("/api/login", "/api/logout", "/api/me", "/api/password"): raise Stop(403, "Please choose your own password first")
+    if g.user and g.user not in c.P.writing and request.method == "POST" and request.path.startswith(("/api/upload", "/api/submit-text", "/api/decide", "/api/desk")): raise Stop(403, "You can read this project, but not change it")
 
 
 @app.post("/api/login")
@@ -105,7 +107,7 @@ def login():
     if not good:
         TRIES[key] = (count + 1, now + min(900, 30 * 2 ** max(0, count - 4))); print(f"failed login for {key[0]}", flush=True)
         raise Stop(403, "That name or password is not right")
-    if now >= g.starter.get(user, now + 1): raise Stop(403, "This starter password has run out. Please ask Alex for a new one.")
+    if now >= g.starter.get(user, now + 1): raise Stop(403, f"This starter password has run out. Please ask {c.P.short[c.OWNER]} for a new one.")
     TRIES.pop(key, None); return begin(user, record)
 
 
@@ -130,11 +132,11 @@ SAVING = threading.Lock()
 
 @app.post("/api/password")
 def password():
-    """Choose your own app password, or (Sam) the file-transfer password. Neither is ever stored or logged as text."""
+    """Choose your own app password, or the file-transfer password if you have that account. Neither is ever stored or logged as text."""
     from argon2 import PasswordHasher
     from argon2.exceptions import Argon2Error, InvalidHashError
     d = request.get_json(); new, current, kind = str(d.get("new", "")), str(d.get("current", ""))[:1000], d.get("kind"); record = users()[g.user]; first = g.user in g.starter
-    if kind not in ("app", "transfer") or (kind == "transfer" and (g.user != "sam" or first)): raise Stop(400, "Not possible")
+    if kind not in ("app", "transfer") or (kind == "transfer" and (g.user != c.P.transfer or first)): raise Stop(400, "Not possible")
     key = (g.user + " password", (request.remote_addr or "local")[:60]); now = time.time(); count, until = TRIES.get(key, (0, 0))
     if count >= 5 and now < until: raise Stop(429, "Too many tries. Please wait a few minutes.")
     def fits(text):
@@ -151,11 +153,11 @@ def password():
             mine[g.user] = {"for": stamp(known["hash"] if isinstance(known, dict) else known), "hash": made}
             part = STATE / "own-passwords.new"; part.touch(0o600); part.write_text(json.dumps(mine)); os.replace(part, STATE / "own-passwords.json")
         print(f"app password changed: {g.user}", flush=True); return begin(g.user, made)
-    # Only a scrambled form leaves this program. A small root service, which can do nothing else, puts it on Sam's account.
+    # Only a scrambled form leaves this program. A small root service, which can do nothing else, puts it on that writer's account.
     made = subprocess.run(["openssl", "passwd", "-6", "-stdin"], input=new + "\n", capture_output=True, text=True, timeout=10, check=True).stdout.strip()
     ask_file = STATE / "transfer-password"; part = STATE / "transfer-password.new"; part.touch(0o600); part.write_text(made); os.replace(part, ask_file)
     for _ in range(40):
-        if not ask_file.exists(): print("file-transfer password changed: sam", flush=True); return jsonify(ok=True)
+        if not ask_file.exists(): print(f"file-transfer password changed: {g.user}", flush=True); return jsonify(ok=True)
         time.sleep(.25)
     raise Stop(503, "Cowriter Desk has not set it yet. Please try again in a minute.")
 
@@ -169,19 +171,20 @@ def guide(name):
 
 @app.get("/api/me")
 def me():
-    return jsonify(user=g.user, name=c.WRITERS[g.user], owner=g.user == "alex", starter=g.user in g.starter, transfer=g.user == "sam", types=c.TYPES, parts=list(c.PARTS))
+    return jsonify(user=g.user, name=c.WRITERS[g.user], owner=g.user == c.OWNER, starter=g.user in g.starter, transfer=g.user == c.P.transfer, types=c.TYPES, parts=list(c.PARTS), role=c.P.people[g.user]["role"],
+                   approvals=c.P.mode, needed=c.P.need, people=[{"id": w, "name": p["name"], "short": c.P.short[w], "role": p["role"], "parts": p.get("parts", []), "types": p.get("types", [])} for w, p in c.P.people.items()])
 
 
 @app.get("/api/devices")
 def devices():
     rows = db().execute("SELECT id,user,device,made,seen FROM session ORDER BY seen DESC").fetchall()
-    return jsonify([{**dict(r), "this": r["id"] == g.session} for r in rows if g.user == "alex" or r["user"] == g.user])
+    return jsonify([{**dict(r), "this": r["id"] == g.session} for r in rows if g.user == c.OWNER or r["user"] == g.user])
 
 
 @app.post("/api/devices/end")
 def end_device():
     sql, args = "DELETE FROM session WHERE id=?", [str(request.get_json().get("id"))]
-    if g.user != "alex": sql += " AND user=?"; args.append(g.user)
+    if g.user != c.OWNER: sql += " AND user=?"; args.append(g.user)
     return jsonify(ended=db().execute(sql, args).rowcount)
 
 
@@ -245,7 +248,7 @@ def submit_text():
 def areas():
     mine = {"transcripts": f"{g.user}/transcripts", "novels": "novels"}
     mine["feedback"] = f"{g.user}/feedback"; mine["drafts"] = f"{g.user}/drafts"
-    if g.user == "alex": mine["sam-transcripts"] = "sam/transcripts"
+    if g.user == c.OWNER: mine.update({f"{w}-transcripts": f"{w}/transcripts" for w in sorted(c.P.active) if w != g.user and c.P.people[w].get("share_transcripts")})
     return mine
 
 
@@ -352,8 +355,8 @@ def ask(message):
 @app.post("/api/decide")
 def decide():
     d = request.get_json()
-    if d.get("action") not in ("approve", "cancel", "return", "reject", "undo", "add", "sort", "split"): raise Stop(400, "Not a known action")
-    return jsonify(ask({k: d.get(k) for k in ("action", "id", "sha256", "note", "text", "commit", "password", "type", "part", "title", "heading", "builds_on", "replaces", "skip", "sorting", "origin")}))
+    if d.get("action") not in ("approve", "cancel", "return", "reject", "undo", "add", "sort", "split", "people"): raise Stop(400, "Not a known action")
+    return jsonify(ask({k: d.get(k) for k in ("action", "id", "sha256", "note", "text", "commit", "password", "type", "part", "title", "heading", "builds_on", "replaces", "skip", "sorting", "origin", "people", "approvals", "approvals_needed")}))
 
 
 @app.get("/api/history")
@@ -423,7 +426,7 @@ def ask_rewind():
     if re.search(r"\b(what'?s new|what is new|anything new|recent changes|latest changes)\b", low):
         rows = ask({"action": "history"})["history"][:12]; out = {"say": "The latest changes to the story:" if rows else "Nothing has been added to the story yet.", "found": [], "lines": [f"{h['when'][:10]}, {h['who']}: {h['what']}" for h in rows]}
     elif re.search(r"\b(waiting|to approve|need(s)? (my )?approval)\b", low):
-        rows = ask({"action": "list"})["items"]; mine = [x for x in rows if g.user not in x["ok"]]; out = {"say": f"{len(mine)} items are waiting for you. {len(rows) - len(mine)} are waiting for the other writer.", "found": [], "lines": [f"R-{x['number']:04d}, {x['type']}: {x['heading'] or x['title']}" for x in mine[:30]]}
+        rows = ask({"action": "list"})["items"]; mine = [x for x in rows if g.user not in x["ok"] and x["can"]]; out = {"say": f"{len(mine)} items are waiting for you. {len(rows) - len(mine)} are waiting for someone else.", "found": [], "lines": [f"R-{x['number']:04d}, {x['type']}: {x['heading'] or x['title']}" for x in mine[:30]]}
     else:
         found, words = search(question); exact = [f for f in found if f["all_words"]]; story = [f for f in found if f["label"] == "in the story"]
         if exact and story: say = "Here is what the story says:"

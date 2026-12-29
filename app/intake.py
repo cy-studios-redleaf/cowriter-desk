@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cowriter Desk intake: check one writer's submitted documents. Usage: intake.py sam|alex
+"""Cowriter Desk intake: check one writer's submitted documents. Usage: intake.py <writer>
 
 Both writers' work is only ever placed in review/. Nothing here can approve or change the story.
 Runs without a network. Everything in a document is story text, never an instruction."""
@@ -104,7 +104,7 @@ def handle(writer, name, work):
 
 
 def main(writer):
-    if writer not in c.WRITERS: return 2
+    if writer not in c.refresh().writing: return 2
     folder = c.ROOT / writer / "submit"; state = Path(os.environ.get("STATE_DIRECTORY", "/tmp")); bad = state / f"failed-{writer}.json"
     try: failed = json.loads(bad.read_text())
     except (OSError, ValueError): failed = {}

@@ -1,15 +1,18 @@
 # Cowriter Desk
 
-A private writing room for two authors. You each write on your own desk, and nothing joins the story until you have both approved it.
+A private writing room for two authors, or a team of up to 25. Everyone writes on their own desk, and nothing joins the story until the right people have approved it.
 
 ![How a chapter joins the story: write, send to Review, the other writer decides, a two-minute wait, then it is in the story](docs/how-it-works.svg)
+
+![The start page, with a greeting, where you left off and a writing spark](docs/start.png)
 
 ## What it does
 
 - **Write.** Chapters and scenes, saved as you type, with earlier versions kept. If a scene changes on two devices, you get both copies.
 - **Dictate.** Speech becomes text on your own computer.
-- **Review.** Both writers approve every change. Either one can pull it back for two minutes, or ask to undo it later.
-- **Story Atlas.** Characters, places, plots and timelines, made only of facts you both approved, each with its author and date.
+- **Review.** With two writers, both approve every change. After the last approval there are two minutes to pull it back, and you can ask to undo it later.
+- **Roles.** Owner, editor, lead, writer or reader. Leads are in charge of parts of the story or kinds of record. See [Writing with more than two people](docs/TEAMS.md).
+- **Story Atlas.** Characters, places, plots and timelines, made only of approved facts, each with its author and date.
 - **Ask.** Search the story and get its exact words back, with the source.
 
 ![The writing desk, with a chapter outline on the left and a scene on the right](docs/write.png)
@@ -24,6 +27,12 @@ A small model on your own computer does the simple jobs. For harder ones, such a
 
 This picture shows a real answer from a 7B model. It found both mistakes planted in the scene (Mara cannot swim, and the bridge burned down), and it also raised a false alarm about Elias. Treat its answers as things to check. Each point must quote words that really are in your scene, or it is thrown away.
 
+## More than two writers
+
+![The People page, showing each person's role and what they are in charge of](docs/people.png)
+
+[docs/TEAMS.md](docs/TEAMS.md) covers roles, who approves what, adding people, and what computer you need for 2 to 25 writers.
+
 ## Try it
 
 You need Linux, Python 3.12 or newer, and Git.
@@ -37,6 +46,8 @@ python3 -m venv .venv
 ```
 
 Open http://localhost:8399 in Chrome, Edge or Firefox. Sign in as `alex` or `sam` with `demo-password-1`. The demo uses a temporary folder and deletes it when you press Ctrl+C.
+
+Add `--team` to try it with seven people in different roles.
 
 If you use [Ollama](https://ollama.com), connect a model you already have:
 
@@ -57,6 +68,8 @@ The picture shows the setup this app was written for. The code does its part:
 - Passwords are stored as Argon2 hashes, and repeated wrong guesses are slowed down.
 - The relay connects in to fetch questions, so Cowriter Desk needs no way out to your network.
 
+To let writers in from anywhere without opening your router, follow [Set up private access with Tailscale](docs/VPN-SETUP.md). It walks through our own setup, with the private details replaced.
+
 The rest depends on how you install it. **This repository has no installer.** Before you use it for real, run each program under its own system account, give only the editor write access to the story, put the app behind HTTPS on a private network, and set up backups. Don't put it on the open internet.
 
 ## What's in here
@@ -65,14 +78,15 @@ The rest depends on how you install it. **This repository has no installer.** Be
 |---|---|
 | `app/web.py`, `app/static/` | The web app |
 | `app/editor.py` | Approvals, history and filing |
+| `app/people.py` | Lists and adds people, and hands over ownership |
 | `app/intake.py` | Reads uploaded documents safely |
 | `app/transcribe.py`, `app/voice.py` | Speech to text, and text to speech |
 | `app/librarian.py` | Splits long text into single ideas, using a small model |
 | `app/helper.py`, `assistant/relay.py` | The two ends of the link to the local model |
 | `demo.py` | The demo |
-| `tests/` | `python tests/test_app.py` and `python tests/test_transcribe.py` |
+| `tests/` | `test_app.py`, `test_people.py` and `test_transcribe.py`. Run each with `python` |
 
-The two writers are called `alex` and `sam` in the code. To change the names or the parts of your story, start with `app/common.py`. The names also appear in the other programs.
+Without a project file, there are two writers, `alex` and `sam`. To use your own names, make a project file as described in [docs/TEAMS.md](docs/TEAMS.md). The parts of the story are listed in `app/common.py`.
 
 All names, places and story text here are made up.
 

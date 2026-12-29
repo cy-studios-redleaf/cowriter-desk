@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Cowriter Desk editor: the only code that may change novels/.
 
-  editor.py serve    answer the app, watch the drop folder, and file work that BOTH writers approved
-  editor.py import   add ideas from a JSON list on standard input; neither writer has approved them yet
+  editor.py serve    answer the app, watch the drop folder, and file work that has every approval it needs
+  editor.py import   add ideas from a JSON list on standard input; nobody has approved them yet
   editor.py change BATCH     correct waiting ideas from a JSON list, keeping the earlier version
   editor.py withdraw BATCH   take back one import, except what a writer has already approved or edited
   editor.py commit   save changed files to the Git history (timer)"""
@@ -11,7 +11,6 @@ from pathlib import Path
 import common as c
 
 STATE = Path(os.environ.get("REWIND_STATE", "/var/lib/rewind")); SECRET = Path(os.environ.get("REWIND_APPROVER", "/etc/rewind/approver.hash"))
-MAIL = {"alex": "alex@rewind.invalid", "sam": "sam@rewind.invalid"}
 SKIP = "*" + "\n*".join((*c.AUDIO, ".part", ".tmp")) + "\n"
 
 
@@ -21,11 +20,12 @@ def lock():
         fcntl.flock(handle, fcntl.LOCK_EX); yield
 
 
-def git(repo, *args, author="alex"):
+def git(repo, *args, author=None):
+    author = author or c.OWNER
     tree = c.ROOT / repo if repo == "novels" else STATE / "tree" / repo
     env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "LC_ALL": "C.UTF-8",
-           "GIT_AUTHOR_NAME": c.WRITERS[author], "GIT_AUTHOR_EMAIL": MAIL[author],
-           "GIT_COMMITTER_NAME": c.WRITERS["alex"], "GIT_COMMITTER_EMAIL": MAIL["alex"]}
+           "GIT_AUTHOR_NAME": c.WRITERS[author], "GIT_AUTHOR_EMAIL": f"{author}@rewind.invalid",
+           "GIT_COMMITTER_NAME": c.WRITERS[c.OWNER], "GIT_COMMITTER_EMAIL": f"{c.OWNER}@rewind.invalid"}
     base = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "safe.directory=*", "-c", "commit.gpgsign=false", "-c", "core.quotepath=false"]
     folder = STATE / "git" / f"{repo}.git"
     if not (folder / "HEAD").exists():
@@ -62,7 +62,7 @@ def save_all(repo, message):
     if repo != "novels": snapshot(repo)
     git(repo, "add", "-A")
     if not git(repo, "status", "--porcelain", "--untracked-files=no"): return None
-    git(repo, "commit", "-q", "-m", message, author="sam" if repo == "sam" else "alex")
+    git(repo, "commit", "-q", "-m", message, author=repo if repo in c.WRITERS else None)
     return git(repo, "rev-parse", "HEAD")
 
 
@@ -88,8 +88,7 @@ class Guard:
         cls.fails = 0
 
 
-WAIT = int(os.environ.get("REWIND_WAIT", "120")); DESK = c.ROOT / "alex" / "desk"; FIRST = {w: n.split()[0] for w, n in c.WRITERS.items()}
-other = lambda user: "sam" if user == "alex" else "alex"
+WAIT = int(os.environ.get("REWIND_WAIT", "120")); short = lambda w: c.P.short.get(w, "Cowriter Desk")
 now = lambda: f"{dt.datetime.now(dt.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
 
 
@@ -105,17 +104,28 @@ def load(item):
     if folder.is_symlink() or not folder.is_dir(): raise ValueError("This was already decided.")
     meta = json.loads(c.read_text(folder, "meta.json")); text = c.read_text(folder, "text.md"); place = STATE / "status" / f"{item}.json"
     if meta.get("writer") not in c.WRITERS or meta.get("type") not in c.TYPES or meta.get("part") not in c.PARTS or not meta.get("title") or c.slug(meta["title"]) != meta["title"]: raise ValueError("bad item")
-    # The account that opens Sam's documents may only ever speak for Sam.
+    # The account that opens the other writers' documents may never speak for the owner.
     with contextlib.suppress(KeyError):
-        if folder.stat().st_uid == pwd.getpwnam("rewind-intake").pw_uid and (meta["writer"] != "sam" or meta.get("import") or meta.get("undo")): raise ValueError("bad item")
+        if folder.stat().st_uid == pwd.getpwnam("rewind-intake").pw_uid and (meta["writer"] == c.OWNER or meta.get("import") or meta.get("undo")): raise ValueError("bad item")
     try: st = json.loads(place.read_text())
     except FileNotFoundError:
         place.parent.mkdir(exist_ok=True); count = STATE / "number"; n = int(count.read_text()) + 1 if count.exists() else 1; write(count, str(n))
         st = {"number": n, "sha256": c.sha(text), "ok": {} if meta.get("import") else {meta["writer"]: now()}, "due": None, "edited": [], "log": [{"time": meta.get("received"), "who": meta["writer"], "what": "added"}]}
         write(place, json.dumps(st, indent=1))
-        if not meta.get("import"): receipt(meta["writer"], f"R-{n:04d}-received-{meta['title']}", f"# Received: {meta['type']}, {meta['title']}\n\n**Number:** R-{n:04d}\n**Received:** {meta.get('received')} (UTC)\n**Next:** {FIRST[other(meta['writer'])]} reads it. It joins the story when you have both approved it.\n")
+        if not meta.get("import"): receipt(meta["writer"], f"R-{n:04d}-received-{meta['title']}", f"# Received: {meta['type']}, {meta['title']}\n\n**Number:** R-{n:04d}\n**Received:** {meta.get('received')} (UTC)\n**Next:** {asked(meta, st['ok'])}\n")
     if st["sha256"] != c.sha(text): raise ValueError("This item was changed outside the app, so it can't be approved.")
     return folder, meta, text, st, place
+
+
+def names(ws, word="and"):
+    ws = [short(w) for w in ws]; return ws[0] if len(ws) == 1 else f"{', '.join(ws[:-1])} {word} {ws[-1]}"
+
+
+def asked(meta, ok):
+    """One sentence on who has to read it next."""
+    w = c.P.waiting(meta, ok); said = [f"{names(w['all'])} must approve it."] if w["all"] else []
+    if w["need"]: said.append((f"{w['need']} of these must approve it: " if w["need"] > 1 else "One of these must approve it: " if len(w["any"]) > 1 else "") + (names(w["any"]) + "." if len(w["any"]) > 1 else f"{names(w['any'])} must approve it."))
+    return " ".join([*said, "Then it joins the story."])
 
 
 def visible(user, meta, st): return not meta.get("import") or user == meta["writer"] or meta["writer"] in st["ok"]      # collected ideas go to their own writer first
@@ -130,20 +140,21 @@ def note(st, who, what): st["log"].append({"time": now(), "who": who, "what": wh
 
 
 def act(user, ask, dropped=False):
-    if user not in c.WRITERS: raise PermissionError("Please sign in.")
+    if user not in c.P.active: raise PermissionError("Please sign in.")
     folder, meta, text, st, place = load(ask.get("id")); action, words = ask.get("action"), str(ask.get("note") or "")[:5000]
     if not visible(user, meta, st): raise ValueError("This was already decided.")
+    if not c.P.may(user, meta): raise PermissionError("You can read this, but someone else is in charge of approving it.")
     if action == "approve":
         if not dropped and ask.get("sha256") != st["sha256"]: raise ValueError("This changed after you opened it. Please read it again.")
-        # Sam's work needs Alex's password in the app. Dropping it on the desktop does not.
-        if user == "alex" and meta["writer"] == "sam" and not dropped: Guard.check(ask.get("password", ""))
+        # The owner's approval of someone else's work needs a second password in the app. Dropping it on the desktop does not.
+        if user == c.OWNER and meta["writer"] != user and not dropped: Guard.check(ask.get("password", ""))
         edited = ask.get("text"); final = text if edited is None else c.tidy(edited)
         if len(final.encode()) > c.MAX_TEXT or len(final) < 2: raise ValueError("There is no text, or it is too long.")
         if final != text:
             if meta.get("undo"): raise ValueError("An undo can't be edited.")
             write(folder / f"text.{len(st['edited']) + 1}.md", text); write(folder / "text.md", final)
-            st["edited"].append({"who": user, "time": now()}); st["sha256"] = c.sha(final); st["ok"] = {}; note(st, user, "edited; both must approve the new text")
-        st["ok"][user] = now(); st["due"] = time.time() + WAIT if set(st["ok"]) == set(c.WRITERS) else None; note(st, user, "approved")
+            st["edited"].append({"who": user, "time": now()}); st["sha256"] = c.sha(final); st["ok"] = {}; note(st, user, "edited; the new text needs every approval again")
+        st["ok"][user] = now(); st["due"] = time.time() + WAIT if c.P.ready(meta, st["ok"]) else None; note(st, user, "approved")
         if dropped: st["drop"] = dropped
     elif action == "cancel":
         if user not in st["ok"] and not st["due"]: raise ValueError("You have not approved this.")
@@ -154,19 +165,19 @@ def act(user, ask, dropped=False):
         finish(folder, meta, text, st, place, action, user, words); return {"number": st["number"]}
     else: raise ValueError("bad request")
     write(place, json.dumps(st, indent=1)); record(action=action, by=user, id=ask["id"], number=st["number"], sha256=st["sha256"], dropped=bool(dropped))
-    return {"number": st["number"], "due": st["due"], "ok": sorted(st["ok"])}
+    return {"number": st["number"], "due": st["due"], "ok": sorted(st["ok"]), "next": None if st["due"] else asked(meta, st["ok"])}
 
 
 def finish(folder, meta, text, st, place, action, user=None, words="", commit=None):
     done = c.ROOT / "review" / ".decided"; done.mkdir(exist_ok=True); write(folder / "status.json", json.dumps({**st, "decision": action, "by": user, "note": words, "commit": commit}, indent=1))
     os.rename(folder, done / folder.name); place.unlink(missing_ok=True); record(action=action, by=user, id=folder.name, number=st["number"], sha256=st["sha256"], commit=commit, edited=st["edited"], ok=st["ok"])
-    word = {"filed": "Approved by both of you, and now in the story", "return": f"Sent back by {FIRST.get(user)}", "reject": f"Not used ({FIRST.get(user, 'Cowriter Desk')})"}[action]
+    word = {"filed": "Approved, and now in the story", "return": f"Sent back by {short(user)}", "reject": f"Not used ({short(user)})"}[action]
     body = f"# {meta['type']}: {meta.get('heading') or meta['title']}\n\n**Decision:** {word}\n**Number:** R-{st['number']:04d}\n**Written by:** {c.WRITERS[meta['writer']]}\n"
-    for who, when in st["ok"].items(): body += f"**Approved by {FIRST[who]}:** {when} (UTC)\n"
-    if st["edited"]: body += "**Edited by:** " + ", ".join(sorted({FIRST[e["who"]] for e in st["edited"]})) + "\n"
-    if words: body += f"\n## Note from {FIRST.get(user, "Cowriter Desk")}\n\n{words}\n"
+    for who, when in st["ok"].items(): body += f"**Approved by {short(who)}:** {when} (UTC)\n"
+    if st["edited"]: body += "**Edited by:** " + ", ".join(sorted({short(e["who"]) for e in st["edited"]})) + "\n"
+    if words: body += f"\n## Note from {short(user)}\n\n{words}\n"
     if action == "filed" and st["edited"]: body += f"\n## The version that went into the story\n\n{text}"
-    for w in (c.WRITERS if action == "filed" and not meta.get("import") else [] if meta.get("import") else [meta["writer"]]): receipt(w, f"R-{st['number']:04d}-{action}-{meta['title']}", body)
+    for w in ([] if meta.get("import") else sorted({meta["writer"], *st["ok"]}) if action == "filed" else [meta["writer"]]): receipt(w, f"R-{st['number']:04d}-{action}-{meta['title']}", body)
 
 
 # --- filing ---
@@ -208,7 +219,7 @@ def put(meta, text, st):
     git("novels", "add", "--", *[str(p.relative_to(base)) for p in paths])
     if git("novels", "status", "--porcelain", "--untracked-files=no"):
         names = "\n".join(f"Approved by: {c.WRITERS[w]}, {t}" for w, t in st["ok"].items()); by = "".join(f"\nEdited by: {c.WRITERS[w]}" for w in sorted({e["who"] for e in st["edited"]}))
-        git("novels", "commit", "-q", "-m", f"{meta['type']}: {meta.get('heading') or meta['title']} ({FIRST[meta['writer']]}, {number})\n\n{names}{by}\nReview: {meta['id']}", author=meta["writer"])
+        git("novels", "commit", "-q", "-m", f"{meta['type']}: {meta.get('heading') or meta['title']} ({short(meta['writer'])}, {number})\n\n{names}{by}\nReview: {meta['id']}", author=meta["writer"])
     return git("novels", "rev-parse", "HEAD")
 
 
@@ -232,7 +243,7 @@ def shown_name(meta, st): return f"R-{st['number']:04d} {meta['type']} {(meta.ge
 def tick():
     """Every few seconds: number new items, read the drop folder, file what is due."""
     with lock():
-        collect(); rows = list(items()); byn = {st["number"]: (f, m, t, st, p) for f, m, t, st, p in rows}; desk = DESK.is_dir() and not DESK.is_symlink()
+        c.refresh(); DESK = c.ROOT / c.OWNER / "desk"; collect(); rows = list(items()); byn = {st["number"]: (f, m, t, st, p) for f, m, t, st, p in rows}; desk = DESK.is_dir() and not DESK.is_symlink()
         if desk:
             seen = set()
             for e in os.scandir(DESK / "approve"):
@@ -242,14 +253,15 @@ def tick():
                 if time.time() - max(info.st_mtime, info.st_ctime) < 3 and WAIT: continue
                 mark = hashlib.sha256(f"{e.name}{info.st_ino}{info.st_mtime_ns}".encode()).hexdigest()[:16]
                 if st.get("dropmark") == mark: continue                      # each dropped version counts once
-                try: text = c.tidy(c.read_text(DESK / "approve", e.name)); out = act("alex", {"id": f.name, "action": "approve", "text": text}, dropped=e.name)
+                try: text = c.tidy(c.read_text(DESK / "approve", e.name)); out = act(c.OWNER, {"id": f.name, "action": "approve", "text": text}, dropped=e.name)
                 except (OSError, ValueError) as x: Bad.say(f.name + mark, x); continue
                 st2 = json.loads(p.read_text()); st2["dropmark"] = mark; write(p, json.dumps(st2, indent=1))
             for f, m, t, st, p in rows:                                      # dragged out again: that is the pull-back
                 if st.get("drop") and st["number"] not in seen and p.exists():
-                    act("alex", {"id": f.name, "action": "cancel"}); st2 = json.loads(p.read_text()); st2.pop("dropmark", None); write(p, json.dumps(st2, indent=1))
+                    act(c.OWNER, {"id": f.name, "action": "cancel"}); st2 = json.loads(p.read_text()); st2.pop("dropmark", None); write(p, json.dumps(st2, indent=1))
         for f, m, t, st, p in list(items()):
-            if st["due"] and st["due"] <= time.time() and set(st["ok"]) == set(c.WRITERS):
+            if st["due"] and not c.P.ready(m, st["ok"]): st["due"] = None; note(st, "rewind", "the rules or roles changed, so another approval is needed"); write(p, json.dumps(st, indent=1)); continue
+            if st["due"] and st["due"] <= time.time():
                 try: commit = put(m, t, st)
                 except Exception as x:
                     st["due"] = None; st["ok"] = {}; note(st, "rewind", f"could not be filed: {str(x)[:150]}"); write(p, json.dumps(st, indent=1)); print(f"not filed: {type(x).__name__}: {str(x)[:150]}", flush=True); continue
@@ -257,7 +269,7 @@ def tick():
                 if desk and st.get("drop"):
                     with contextlib.suppress(OSError): os.replace(DESK / "approve" / st["drop"], DESK / "done" / st["drop"])
         if desk:
-            want = {shown_name(m, st): t for f, m, t, st, p in items() if "alex" not in st["ok"]}
+            want = {shown_name(m, st): t for f, m, t, st, p in items() if c.OWNER not in st["ok"] and c.P.may(c.OWNER, m)}
             for e in os.scandir(DESK / "waiting"):
                 if e.is_file(follow_symlinks=False) and e.name not in want: os.unlink(e.path)
             for name, text in want.items():
@@ -284,7 +296,7 @@ def similar(text, title, skip=None):
 
 
 STOP = set("about after again also been before being both but came could does each even every from have here into just like made make many more most much never only other over same should some still such than that their them then there these they this those through under until very want were what when where which while will with would your story character characters".split())
-def brief(meta, st): return {**{k: meta.get(k) for k in ("id", "writer", "type", "part", "title", "heading", "received", "origin", "source", "name", "undo", "import", "builds_on", "replaces", "sorted")}, "number": st["number"], "ok": st["ok"], "due": st["due"], "edited": st["edited"], "log": st["log"], "sha256": st["sha256"]}
+def brief(user, meta, st): return {"can": c.P.may(user, meta), "wait": c.P.waiting(meta, st["ok"]), **{k: meta.get(k) for k in ("id", "writer", "type", "part", "title", "heading", "received", "origin", "source", "name", "undo", "import", "builds_on", "replaces", "sorted")}, "number": st["number"], "ok": st["ok"], "due": st["due"], "edited": st["edited"], "log": st["log"], "sha256": st["sha256"]}
 
 
 AIS = ("Claude", "Gemini", "Copilot", "ChatGPT", "another AI")      # each writer uses their own; the record says which one helped
@@ -293,7 +305,7 @@ def create(user, d, **extra):
     if user not in c.WRITERS or kind not in c.TYPES or part not in c.PARTS or not title: raise ValueError("Please choose a type, a part and a title.")
     if len(text) < 2 or len(text.encode()) > c.MAX_TEXT: raise ValueError("There is no text, or it is too long.")
     item = f"{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M%S}-{c.sha(json.dumps([title, text, time.time_ns()]))[:8]}"
-    meta = {"id": item, "writer": user, "name": f"{kind}_{part}_{title}", "type": kind, "part": part, "title": title, "received": now(), "target": str(c.target(kind, part, title)), "sha256": c.sha(text), "sorted": {"by": f"{FIRST[user]}, in the app"}}
+    meta = {"id": item, "writer": user, "name": f"{kind}_{part}_{title}", "type": kind, "part": part, "title": title, "received": now(), "target": str(c.target(kind, part, title)), "sha256": c.sha(text), "sorted": {"by": f"{short(user)}, in the app"}}
     if d.get("heading"): meta["heading"] = " ".join(str(d["heading"]).split())[:100]
     if d.get("origin") in AIS: meta["origin"] = d["origin"]
     meta["builds_on"] = [b for b in d.get("builds_on") or [] if re.fullmatch(r"R-\d{4,}", str(b))][:20]
@@ -303,8 +315,8 @@ def create(user, d, **extra):
 
 
 def answer(ask):
-    user, action = ask.get("user"), ask.get("action")
-    if user not in c.WRITERS: raise PermissionError("Please sign in.")
+    user, action = ask.get("user"), ask.get("action"); c.refresh()
+    if user not in c.P.active: raise PermissionError("Please sign in.")
     if action == "history": return history()
     with lock():
         if action == "list":
@@ -313,11 +325,13 @@ def answer(ask):
                 if e.name.endswith(".json") and not e.name.startswith("."):
                     d = json.loads(Path(e.path).read_text())
                     if d["writer"] == user: sort.append({**d, "id": e.name[:-5]})
-            return {"items": [brief(m, st) for f, m, t, st, p in items() if visible(user, m, st)], "sorting": sort}
+            return {"items": [brief(user, m, st) for f, m, t, st, p in items() if visible(user, m, st)], "sorting": sort}
         if action == "item":
             f, m, t, st, p = load(ask.get("id"))
             if not visible(user, m, st): raise ValueError("This was already decided.")
-            return {"meta": brief(m, st), "text": t, "similar": [] if m.get("undo") else similar(t, m["title"])}
+            return {"meta": brief(user, m, st), "text": t, "similar": [] if m.get("undo") else similar(t, m["title"])}
+        if user not in c.P.writing: raise PermissionError("You can read this project, but not change it.")
+        if action == "people": return assign(user, ask)
         if action == "add": return {"id": create(user, ask)}
         if action == "split": return split(user, ask)
         if action == "sort":
@@ -335,6 +349,26 @@ def answer(ask):
             if not re.fullmatch(r"[0-9a-f]{40}", commit): raise ValueError("bad commit")
             what = git("novels", "log", "-1", "--format=%s", commit); return {"id": create(user, {"type": "note", "part": "series", "title": f"undo-{commit[:8]}", "heading": f"Undo: {what}"[:100], "text": f"Take this change out of the story again:\n\n{what}\n\nThe history keeps it."}, undo=commit)}
         return act(user, ask)
+
+
+def assign(user, ask):
+    """The owner gives out roles. Adding people and passwords stays on the computer itself (people.py)."""
+    if user != c.OWNER: raise PermissionError("Only the owner can change roles.")
+    Guard.check(ask.get("password", "")); new = json.loads(json.dumps(c.P.raw)); asked_for = ask.get("people")
+    if not isinstance(asked_for, dict) or set(asked_for) - set(new["people"]): raise ValueError("bad request")
+    for w, d in asked_for.items():
+        role = d.get("role")
+        if (w == user) != (role == "owner"): raise ValueError("The owner can't be changed in the app.")
+        new["people"][w]["role"] = role
+        for k in ("parts", "types"):
+            new["people"][w].pop(k, None)
+            if role == "lead" and d.get(k): new["people"][w][k] = [str(x) for x in d[k]]
+    new["approvals"], new["approvals_needed"] = ask.get("approvals"), ask.get("approvals_needed"); c.Project(new); save_project(new)
+    record(action="people", by=user, roles={w: p["role"] for w, p in new["people"].items()}, approvals=new["approvals"], needed=new["approvals_needed"]); return {"saved": True}
+
+
+def save_project(new):
+    c.PROJECT.parent.mkdir(parents=True, exist_ok=True); write(c.PROJECT, json.dumps(new, ensure_ascii=False, indent=1) + "\n"); os.chmod(c.PROJECT, 0o644); c.refresh()
 
 
 def split(user, ask):
@@ -407,7 +441,7 @@ def withdraw(batch):
             if st["ok"] or st["edited"] or st["due"]: kept += 1
             elif old: swap(f, old["meta"], old["text"], st, p, f"names put back ({batch})"); os.unlink(f / "before.json"); back += 1
             else: finish(f, m, t, st, p, "reject", None, f"The import {batch} was taken back."); gone += 1
-    print(f"{gone} ideas taken back, {back} put back as they were. {kept} kept, because one of you had approved or edited them.")
+    print(f"{gone} ideas taken back, {back} put back as they were. {kept} kept, because someone had approved or edited them.")
 
 
 def history():
@@ -456,6 +490,6 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["withdraw"] and len(sys.argv) == 3: withdraw(sys.argv[2])
     elif sys.argv[1:] == ["commit"]:
         with lock():
-            for repo in ("novels", "sam", "alex"):
+            for repo in ("novels", *sorted(c.WRITERS)):
                 new = save_all(repo, "Saved automatically"); print(repo, new[:10] if new else "no change", flush=True)
     else: sys.exit(2)
