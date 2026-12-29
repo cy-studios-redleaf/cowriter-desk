@@ -94,7 +94,8 @@ This project was first published as Rewind. System paths, service names and sett
 
 ## Credits
 
-- Created with [@maplelionrs-lgtm](https://github.com/maplelionrs-lgtm), co-author and co-creator.
+- **[@maplelionrs-lgtm](https://github.com/maplelionrs-lgtm)**: co-developer and co-author.
+- **[@cy-studios-redleaf](https://github.com/cy-studios-redleaf)**: co-developer and co-author.
 - The writing desk and Story Atlas were inspired by ENJIN Writer, also by [@maplelionrs-lgtm](https://github.com/maplelionrs-lgtm). No ENJIN Writer code is included here.
 
 ## Licence
