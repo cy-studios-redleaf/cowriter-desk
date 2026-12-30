@@ -29,6 +29,7 @@ NAMES = os.environ.get("REWIND_NAMES", "")      # names in the story, so that En
 MAX_SECONDS = 2 * 3600
 FORMATS = "wav,mp3,mov,ogg,flac,aac,matroska,asf"      # no playlists, which could name other files
 SETTLE = 20                     # seconds a file must be left alone
+SNIPPET, QUICK = "note_series_chat-", 2  # words said into a text box: the web app links them in whole, so they wait only a moment
 MAX_BYTES = 500 * 1024 * 1024
 THREADS = int(os.environ.get("REWIND_THREADS", "4"))
 
@@ -63,7 +64,7 @@ def ready(folder, failures, now=None):
             continue
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             continue
-        if now - max(info.st_mtime, info.st_ctime) < SETTLE or failures.get(entry.name, [None])[0] == signature(info):
+        if now - max(info.st_mtime, info.st_ctime) < (QUICK if entry.name.startswith(SNIPPET) else SETTLE) or failures.get(entry.name, [None])[0] == signature(info):
             continue
         found.append((info.st_mtime, entry.name))
     return [name for _, name in sorted(found)]

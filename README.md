@@ -9,11 +9,21 @@ A private writing room for two authors, or a team of up to 25. Everyone writes o
 ## What it does
 
 - **Write.** Chapters and scenes, saved as you type, with earlier versions kept. If a scene changes on two devices, you get both copies.
-- **Dictate.** Speech becomes text on your own computer.
-- **Review.** With two writers, both approve every change. After the last approval there are two minutes to pull it back, and you can ask to undo it later.
+- **Dictate.** Speech becomes text on your own computer. You can also dictate straight into a scene, a Scratchpad note, a new idea or a note on Review. Words said into one of those stay yours, even if you share your transcripts with the owner.
+- **Review.** With two writers, both approve every change. After the last approval there are two minutes to pull it back, and you can ask to undo it later. Short pieces can be read in the list, and those can be approved or left out several at a time.
 - **Roles.** Owner, editor, lead, writer or reader. Leads are in charge of parts of the story or kinds of record. See [Writing with more than two people](docs/TEAMS.md).
 - **Story Atlas.** Characters, places, plots and timelines, made only of approved facts, each with its author and date.
 - **Ask.** Search the story and get its exact words back, with the source.
+- **Find story facts.** The local model reads a scene, chapter or transcript and suggests facts for the Story Atlas. Each one is the writer's own words, and it waits on Review like any other change.
+- **Continuity.** The local model's checks of your scenes against the Story Atlas, in one list. It can check a whole chapter, one scene after another.
+- **Import a manuscript.** Upload a whole book as one file. It is split at its chapter headings, and each chapter waits on Review.
+- **Scratchpad.** Private notes that are not part of the story. Press **Keep listening** and talk for as long as you like: the words are added to the note as you go. A note can go to your own AI, and it becomes an idea only when you send it to Review.
+- **Publish.** Put the approved chapters in order, then download them as a Word manuscript, an EPUB e-book, Markdown or plain text, or print them or save them as a PDF.
+- **On a phone, a tablet or a computer.** On a phone, Write, Dictate, Scratchpad and Review are in a bar at the bottom, and **More** opens every other page. A tablet held upright gets the same bar with a few more pages on it. A tablet on its side, or a computer, has every page in the side bar.
+
+
+
+Some parts are planned but not built yet, such as Prose and voice, and Kindle and print packages checked for KDP. The app shows them dimmed, marked **Coming**, and they can't be pressed.
 
 ![The writing desk, with a chapter outline on the left and a scene on the right](docs/write.png)
 
@@ -79,7 +89,8 @@ The rest depends on how you install it. **This repository has no installer.** Be
 | `app/web.py`, `app/static/` | The web app |
 | `app/editor.py` | Approvals, history and filing |
 | `app/people.py` | Lists and adds people, and hands over ownership |
-| `app/intake.py` | Reads uploaded documents safely |
+| `app/intake.py` | Reads uploaded documents safely, and splits a whole manuscript into chapters |
+| `app/book.py` | Makes Word and EPUB files from the approved chapters. It only reads the story |
 | `app/transcribe.py`, `app/voice.py` | Speech to text, and text to speech |
 | `app/librarian.py` | Splits long text into single ideas, using a small model |
 | `app/helper.py`, `assistant/relay.py` | The two ends of the link to the local model |
