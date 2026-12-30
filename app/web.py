@@ -3,9 +3,9 @@
 
 It never writes to novels/ or review/. The author always comes from the login."""
 import datetime as dt
-import difflib, hashlib, json, os, re, secrets, shutil, socket, sqlite3, subprocess, threading, time
+import contextlib, difflib, hashlib, io, json, os, re, secrets, shutil, socket, sqlite3, subprocess, threading, time
 from pathlib import Path
-from flask import Flask, g, jsonify, request, send_from_directory
+from flask import Flask, g, jsonify, request, send_file, send_from_directory
 import common as c
 
 STATE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/rewind-web")); USERS = Path(os.environ.get("REWIND_USERS", "/etc/rewind/web-users.json"))
@@ -192,7 +192,7 @@ def named(suffix):
     kind, part, title = (request.args.get(k, "") for k in ("type", "part", "title"))
     if request.args.get("loose") and (fits := c.parse_name(request.args.get("name", ""))): kind, part, title = fits
     title = c.slug(title)
-    if kind not in c.TYPES or part not in c.PARTS or not title: raise Stop(400, "Please choose a type, a part and a title")
+    if kind not in (*c.TYPES, "book") or part not in c.PARTS or not title: raise Stop(400, "Please choose a type, a part and a title")      # book: a whole manuscript, split into chapters
     return f"{kind}_{part}_{title}{suffix}"
 
 
@@ -245,6 +245,9 @@ def submit_text():
     raise Stop(409, "Please choose another title")
 
 
+SNIPPET = "note_series_chat-"  # Words dictated into one text box: a desk scene, a Scratchpad note, an idea or a Review note. They belong to that box, so they are never shared.
+
+
 def areas():
     mine = {"transcripts": f"{g.user}/transcripts", "novels": "novels"}
     mine["feedback"] = f"{g.user}/feedback"; mine["drafts"] = f"{g.user}/drafts"
@@ -261,6 +264,7 @@ def files():
             dirs[:] = sorted(d for d in dirs if not d.startswith("."))
             for n in names:
                 p = Path(folder) / n
+                if area.endswith("-transcripts") and n.startswith(SNIPPET): continue
                 if n.endswith((".md", ".txt")) and not n.startswith(".") and not p.is_symlink(): rows.append({"path": str(p.relative_to(c.ROOT / base)), "time": p.stat().st_mtime})
         out[area] = sorted(rows, key=lambda r: r["path"] if area == "novels" else -r["time"])[:2000]
     waiting = [e.name for e in os.scandir(c.ROOT / g.user / "submit") if not e.name.startswith(".")]
@@ -269,9 +273,26 @@ def files():
 
 @app.get("/api/text")
 def text():
-    base = areas().get(request.args.get("area", ""))
-    if not base: raise Stop(404, "Not found")
+    area = request.args.get("area", ""); base = areas().get(area)
+    if not base or area.endswith("-transcripts") and Path(request.args.get("path", "")).name.startswith(SNIPPET): raise Stop(404, "Not found")
     return jsonify(text=c.read_text(c.ROOT / base, request.args.get("path", "")))
+
+
+@app.post("/api/book")
+def make_book():
+    """A Word or EPUB file of one part of the story, from its approved chapters in the order the writer chose. It only reads the story."""
+    import book
+    d = request.get_json(); kind, part, order = d.get("format"), d.get("part"), d.get("order")
+    if kind not in ("docx", "epub") or part not in c.PARTS: raise Stop(400, "Bad request")
+    if not isinstance(order, list) or not 0 < len(order) <= 500: raise Stop(400, "There are no approved chapters in this part yet")
+    home = c.target("chapter", part, "x").parent; chapters = []
+    for path in map(str, order):
+        if Path(path).parent != home or not path.endswith(".md") or not c.slug(Path(path).stem): raise Stop(400, "Only approved chapters can go in the book")
+        chapters.append((Path(path).stem, c.read_text(c.ROOT / "novels", path)))
+    title, author = (" ".join(str(d.get(k) or "").split())[:200] for k in ("title", "author")); title = title or "Untitled"
+    data = book.docx(title, author, chapters) if kind == "docx" else book.epub(title, author, chapters)
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=f"{c.slug(title) or 'book'}.{kind}",
+                     mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document" if kind == "docx" else "application/epub+zip")
 
 
 def item(name):
@@ -280,7 +301,7 @@ def item(name):
 
 
 @app.get("/api/review")
-def review(): return jsonify(ask({"action": "list"}))
+def review(): file_waiting(); return jsonify(ask({"action": "list"}))
 
 
 @app.get("/api/review/<name>")
@@ -457,7 +478,9 @@ def desk():
         g.desk = sqlite3.connect(STATE / "desk.db", timeout=10); g.desk.row_factory = sqlite3.Row
         g.desk.executescript("""CREATE TABLE IF NOT EXISTS scene(id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT, part TEXT, chapter TEXT, title TEXT, place REAL, text TEXT, words INTEGER, version INTEGER, saved REAL, binned INTEGER DEFAULT 0);
             CREATE TABLE IF NOT EXISTS earlier(id INTEGER PRIMARY KEY AUTOINCREMENT, scene INTEGER, time REAL, words INTEGER, text TEXT); CREATE INDEX IF NOT EXISTS earlier_scene ON earlier(scene);
-            CREATE TABLE IF NOT EXISTS help(id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT, scene INTEGER, kind TEXT, ask TEXT, status TEXT, answer TEXT, made REAL); CREATE TABLE IF NOT EXISTS helper(id INTEGER PRIMARY KEY CHECK(id=1), seen REAL)""")
+            CREATE TABLE IF NOT EXISTS help(id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT, scene INTEGER, kind TEXT, ask TEXT, status TEXT, answer TEXT, made REAL); CREATE TABLE IF NOT EXISTS helper(id INTEGER PRIMARY KEY CHECK(id=1), seen REAL);
+            CREATE TABLE IF NOT EXISTS found(help INTEGER PRIMARY KEY, user TEXT, target TEXT, part TEXT, source TEXT, filed INTEGER, said TEXT);
+            CREATE TABLE IF NOT EXISTS scratch(id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT, title TEXT, text TEXT, version INTEGER, saved REAL)""")
     return g.desk
 
 
@@ -570,6 +593,45 @@ def desk_copy():
     return jsonify(id=[new_scene(part, chapter, f"Scene {n}", p) for n, p in enumerate(pieces, 1)][0])
 
 
+# The scratchpad: each writer's own notes, kept beside the desk. They are not part of the story; a note becomes an idea only when its writer sends it to Review.
+NOTE, NOTES = 100_000, 500
+def scratch_row(number):
+    row = desk().execute("SELECT * FROM scratch WHERE id=? AND user=?", (number if type(number) is int else -1, g.user)).fetchone()
+    if not row: raise Stop(404, "That note is not on your scratchpad")
+    return row
+
+
+def new_note(title, text):
+    if desk().execute("SELECT count(*) FROM scratch WHERE user=?", (g.user,)).fetchone()[0] >= NOTES: raise Stop(429, "Your scratchpad is full")
+    return desk().execute("INSERT INTO scratch(user,title,text,version,saved) VALUES(?,?,?,1,?)", (g.user, title, text, time.time())).lastrowid
+
+
+@app.get("/api/desk/scratch")
+def scratch_list(): return jsonify(notes=[dict(r) for r in desk().execute("SELECT id,title,substr(text,1,120) AS start,saved FROM scratch WHERE user=? ORDER BY saved DESC, id DESC", (g.user,))])
+
+
+@app.get("/api/desk/scratch/<int:number>")
+def scratch_one(number): row = scratch_row(number); return jsonify(id=row["id"], title=row["title"], text=row["text"], version=row["version"])
+
+
+@app.post("/api/desk/scratch/save")
+def scratch_save():
+    d = body(); text = str(d.get("text", "")).replace("\r\n", "\n"); title = " ".join(str(d.get("title") or "").split())[:80] or "Untitled note"
+    if len(text) > NOTE: raise Stop(413, "This note is too long. Please split it into two.")
+    desk().execute("BEGIN IMMEDIATE")
+    if d.get("id") is None: return jsonify(id=new_note(title, text), version=1)
+    row = scratch_row(d.get("id"))
+    if row["version"] != d.get("version"):
+        if (row["title"], row["text"]) == (title, text): return jsonify(id=row["id"], version=row["version"])        # the same save, sent twice
+        return jsonify(id=new_note(title[:60] + " (other copy)", text), version=1, copy=True)                        # changed on two devices: keep both
+    desk().execute("UPDATE scratch SET title=?,text=?,version=version+1,saved=? WHERE id=?", (title, text, time.time(), row["id"]))
+    return jsonify(id=row["id"], version=row["version"] + 1)
+
+
+@app.post("/api/desk/scratch/delete")
+def scratch_delete(): row = scratch_row(body().get("id")); desk().execute("DELETE FROM scratch WHERE id=?", (row["id"],)); return jsonify(deleted=True)
+
+
 # the local model looks after the approved story: it compares text with it. Cowriter Desk only leaves the question here; helper.py hands it over. An answer never changes any text.
 READS = 12000
 def facts_for(text):
@@ -597,15 +659,65 @@ def helper_state():
 def help_ask():
     """Compare text with the approved story, or turn it into short notes. The text is a scene on the writer's own desk, a piece on Review, or their own transcript."""
     d = body(); kind = d.get("kind", "continuity"); number = 0
-    if kind not in ("continuity", "notes"): raise Stop(400, "Not a known question")
-    if d.get("review"): text = item(str(d["review"]))["text"]
-    elif d.get("transcript"): text = re.sub(r"\A---\n.*?\n---\n", "", c.read_text(c.ROOT / g.user / "transcripts", str(d["transcript"])), flags=re.S)
-    else: row = scene(d.get("id")); number, text = row["id"], row["text"]
+    if kind not in ("continuity", "notes", "facts"): raise Stop(400, "Not a known question")
+    target = {k: d[k] for k in ("review", "transcript") if d.get(k)} or {"id": d.get("id")}; text, part, source = source_of(target)
+    if target.get("id") is not None: number = target["id"]
     if not text.strip(): raise Stop(400, "This scene is still empty")
     if not helper_ready(): raise Stop(503, "the local model is not reachable right now. Your writing is safe.")
     if desk().execute("SELECT count(*) FROM help WHERE user=? AND status IN ('queued','running')", (g.user,)).fetchone()[0] >= 2: raise Stop(429, "the local model is still working on your last question")
-    made = desk().execute("INSERT INTO help(user,scene,kind,ask,status,made) VALUES(?,?,?,?,'queued',?)", (g.user, number, kind, json.dumps({"scene": text[:READS], "facts": facts_for(text[:READS]) if kind == "continuity" else []}), time.time())).lastrowid
+    question = {"scene": text[:READS], "facts": facts_for(text[:READS]) if kind == "continuity" else [], **({"names": atlas_names()} if kind == "facts" else {})}
+    made = desk().execute("INSERT INTO help(user,scene,kind,ask,status,made) VALUES(?,?,?,?,'queued',?)", (g.user, number, kind, json.dumps(question), time.time())).lastrowid
+    if kind == "facts": desk().execute("INSERT INTO found(help,user,target,part,source) VALUES(?,?,?,?,?)", (made, g.user, json.dumps(target), part, source))
     return jsonify(id=made, cut=len(text) > READS)
+
+
+def source_of(target):
+    """The text a question is about, the part of the story it belongs to, and how Review names it: a piece on Review, the writer's own transcript, or a scene on their desk."""
+    if target.get("review"): d = item(str(target["review"])); m = d["meta"]; return d["text"], m["part"], f"R-{m['number']:04d} {m.get('heading') or m['title']}"
+    if target.get("transcript"): path = str(target["transcript"]); return re.sub(r"\A---\n.*?\n---\n", "", c.read_text(c.ROOT / g.user / "transcripts", path), flags=re.S), "series", f"the transcript {path}"
+    row = scene(target.get("id")); return row["text"], row["part"], f"the desk scene \u201c{row['title']}\u201d in {row['chapter']}"
+
+
+def atlas_names():
+    """The names in the Story Atlas, so the local model spells them the same way."""
+    out = []
+    for p in sorted((c.ROOT / "novels" / "atlas").glob("*/*/*.json")):
+        try: rec = json.loads(c.read_text(c.ROOT / "novels", str(p.relative_to(c.ROOT / "novels"))))
+        except (OSError, ValueError): continue
+        out.append(str(rec.get("name") or p.stem)[:80] + (f" (also called {', '.join(map(str, rec['aliases'][:5]))})" if rec.get("aliases") else ""))
+    return out[:150]
+
+
+def flat(text): return " ".join(re.sub(r"[\u2018\u2019]", "'", re.sub(r"[\u201c\u201d]", '"', str(text))).split()).lower().strip(" .\"'")
+def file_found(row):
+    """Send what the local model found to Review, once. Only quotes that really are in the text go; each waits for approval like any import."""
+    f = desk().execute("SELECT * FROM found WHERE help=? AND user=?", (row["id"], g.user)).fetchone()
+    if not f: return {"answer": row["answer"], "filed": 0}
+    if f["said"] is not None: return {"answer": f["said"], "filed": f["filed"]}
+    try: d = json.loads(row["answer"]); got = d["facts"]; assert isinstance(got, list)
+    except (ValueError, TypeError, KeyError, AssertionError): got = None
+    if got is None: said, filed = "The local model\u2019s answer could not be read. Please try again.", 0
+    else:
+        try: whole = flat(source_of(json.loads(f["target"]))[0][:READS])
+        except (Stop, OSError, ValueError): whole = ""
+        rows, dropped = [], int(d.get("dropped") or 0) if str(d.get("dropped", 0)).isdigit() else 0
+        for x in got[:60]:
+            x = x if isinstance(x, dict) else {}; quote = " ".join(str(x.get("quote", "")).split())
+            if x.get("type") not in c.ATLAS or not c.slug(x.get("subject", "")) or len(flat(quote)) < 4 or flat(quote) not in whole: dropped += 1; continue
+            rows.append({"type": x["type"], "title": " ".join(str(x["subject"]).split())[:80], "heading": " ".join(str(x.get("heading") or x["subject"]).split())[:100], "text": quote[:1200]})
+        filed = len(ask({"action": "found", "rows": rows, "part": f["part"], "source": f["source"], "model": str(d.get("model", ""))[:60]})["ids"]) if rows else 0
+        count = lambda k: int(d.get(k) or 0) if str(d.get(k, 0)).isdigit() else 0; more, missed = count("more"), count("missed")
+        said = (f"Found {filed} story fact{'s' * (filed != 1)}. {'They are' if filed != 1 else 'It is'} waiting for you on Review, marked \u201cfound by the local model\u201d. Nothing joins the story until it is approved." if filed else "No new story facts were found.") \
+            + (f" {left} left out, because {'its' if left == 1 else 'their'} words are not in the text, or {'it is' if left == 1 else 'they are'} already on Review or in the Story Atlas." if (left := dropped + len(rows) - filed) else "") \
+            + (f" {more} more did not fit in one answer." if more else "") + (" The local model could not read part of the text, so please try again later." if missed else "")
+    desk().execute("UPDATE found SET filed=?, said=? WHERE help=?", (filed, said, row["id"])); return {"answer": said, "filed": filed}
+
+
+def file_waiting():
+    """Answers that came back after the writer closed the page are sent to Review when they next open it."""
+    desk().execute("DELETE FROM found WHERE help NOT IN (SELECT id FROM help)")
+    for row in desk().execute("SELECT help.* FROM help JOIN found ON found.help=help.id WHERE help.user=? AND help.kind='facts' AND help.status='done' AND found.said IS NULL", (g.user,)).fetchall():
+        with contextlib.suppress(Stop): file_found(row)
 
 
 @app.post("/api/desk/facts")
@@ -614,10 +726,18 @@ def desk_facts():
     return jsonify(facts=facts_for(str(body().get("text", ""))[:SCENE]))
 
 
+@app.get("/api/desk/checks")
+def checks():
+    """The writer's continuity checks from the last week, newest first, with the desk scene each one was about. Answers are kept a week, then the helper clears them."""
+    rows = desk().execute("SELECT h.id, h.scene, h.status, h.answer, h.made, s.title, s.chapter, s.part FROM help h LEFT JOIN scene s ON s.id=h.scene AND s.user=h.user WHERE h.user=? AND h.kind='continuity' ORDER BY h.id DESC LIMIT 300", (g.user,))
+    return jsonify(checks=[dict(r) for r in rows])
+
+
 @app.get("/api/desk/help/<int:number>")
 def help_answer(number):
-    row = desk().execute("SELECT status,answer FROM help WHERE id=? AND user=?", (number, g.user)).fetchone()
+    row = desk().execute("SELECT id,kind,status,answer FROM help WHERE id=? AND user=?", (number, g.user)).fetchone()
     if not row: raise Stop(404, "Not found")
+    if row["kind"] == "facts" and row["status"] == "done": return jsonify(status="done", **file_found(row))
     return jsonify(status=row["status"], answer=row["answer"])
 
 

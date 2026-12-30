@@ -16,6 +16,9 @@ class Speech(unittest.TestCase):
     def test_waits_until_file_settles_and_ignores_links(self):
         self.put("a.wav"); self.put("b.md"); (self.submit / "l.wav").symlink_to("/etc/passwd"); os.link(self.submit / "b.md", self.submit / "h.wav")
         self.assertEqual(t.ready(self.submit, {}), []); self.assertEqual(t.ready(self.submit, {}, self.later()), ["a.wav"])
+    def test_words_said_into_a_box_are_ready_almost_at_once(self):
+        self.put("note_series_chat-0a1b2c3d4e5f.webm"); self.put("note_main_walk.webm")
+        self.assertEqual(t.ready(self.submit, {}), []); self.assertEqual(t.ready(self.submit, {}, time.time() + 3), ["note_series_chat-0a1b2c3d4e5f.webm"]); self.assertEqual(len(t.ready(self.submit, {}, self.later())), 2)
     def test_moves_original_unchanged_and_never_overwrites(self):
         for _ in range(2): self.put("s p.wav"); t.handle_one("sam", "s p.wav", lambda: None)
         kept = [p for p in (t.ROOT / "archive").rglob("*") if p.is_file()]

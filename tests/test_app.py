@@ -1,4 +1,4 @@
-import io, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, unittest, zipfile
+import io, json, os, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time, unittest, zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 T = Path(tempfile.mkdtemp()); R = T / "root"
@@ -97,6 +97,80 @@ class CowriterDesk(unittest.TestCase):
                 time.sleep(.1)
             self.assertEqual(a, {"status": "done", "answer": "<b>R-0003</b>"}); self.assertEqual(k.get(f"/api/desk/help/{n}", **S).status_code, 404); self.assertEqual(r.get(f"/api/desk/{i}", **S).json["text"], "Mara swam to the bank."); self.assertEqual(self.novels(), ["atlas/characters/mara/mara.json"])
         finally: p.stdin.close(); p.wait(5); p.stdout.close()
+    def test_found_facts_are_the_writers_own_words_and_wait_like_imports(self):
+        r, k = self.both(); send = lambda who, path, **d: who.post(f"/api/desk/{path}", json=d, headers=O, **S); (R / "novels/atlas/characters/elias").mkdir(parents=True)
+        (R / "novels/atlas/characters/elias/elias.json").write_text(json.dumps({"id": "elias", "name": "Elias", "aliases": ["Uncle Elias"], "entries": []}))
+        i = send(r, "new", part="main", chapter="A", title="1").json["id"]; text = "Mara lit the lamp at nine. Uncle Elias rowed the ferry across. Bram owes the ferry company nine years of work."; send(r, "save", id=i, version=1, title="1", text=text)
+        db = sqlite3.connect(T / "state/desk.db"); db.execute("INSERT OR REPLACE INTO helper VALUES(1,?)", (time.time(),)); db.commit()
+        n = send(r, "help", id=i, kind="facts").json["id"]; q = json.loads(db.execute("SELECT ask FROM help WHERE id=?", (n,)).fetchone()[0]); self.assertEqual((q["scene"], q["names"]), (text, ["Elias (also called Uncle Elias)"]))
+        said = json.dumps({"model": "m", "dropped": 1, "facts": [{"type": "character", "subject": "Uncle Elias", "heading": "The ferry", "quote": "Uncle Elias rowed the ferry across."}, {"type": "character", "subject": "Bram", "heading": "Debt", "quote": "Bram owes the ferry company nine years of work."},
+                                                                    {"type": "character", "subject": "Mara", "heading": "Flying", "quote": "Mara can fly."}, {"type": "weapon", "subject": "Lamp", "heading": "x", "quote": "Mara lit the lamp at nine."}]})
+        done = lambda m: (db.execute("UPDATE help SET status='done', answer=? WHERE id=?", (said, m)), db.commit())
+        done(n); a = r.get(f"/api/desk/help/{n}", **S).json; self.assertEqual((a["status"], a["filed"]), ("done", 2)); self.assertIn("3 left out", a["answer"]); self.assertEqual(r.get(f"/api/desk/help/{n}", **S).json, a); self.assertEqual(k.get(f"/api/desk/help/{n}", **S).status_code, 404)
+        self.assertEqual(k.get("/api/review", **S).json["items"], []); mine = sorted(r.get("/api/review", **S).json["items"], key=lambda x: x["title"])
+        self.assertEqual([(x["type"], x["title"], x["heading"], x["ok"], x["import"], x["sorted"]["by"], x["source"]) for x in mine], [(t, t2, h, {}, True, "the local model (m)", "the desk scene \u201c1\u201d in A") for t, t2, h in (("character", "bram", "Debt"), ("character", "elias", "The ferry"))])
+        self.assertIn("is Elias in the Story Atlas", mine[1]["sorted"]["why"]); self.assertEqual(r.get(f"/api/review/{mine[0]['id']}", **S).json["text"], "Bram owes the ferry company nine years of work.\n")
+        n2 = send(r, "help", id=i, kind="facts").json["id"]; done(n2); self.assertEqual(len(r.get("/api/review", **S).json["items"]), 2); self.assertEqual(r.get(f"/api/desk/help/{n2}", **S).json["filed"], 0)
+        b = mine[0]["id"]; self.assertEqual(self.say(r, i=b).status_code, 200); editor.tick(); self.assertEqual(self.novels(), ["atlas/characters/elias/elias.json"]); self.assertEqual(self.say(k, i=b).status_code, 200); editor.tick()
+        rec = json.loads((R / "novels/atlas/characters/bram/bram.json").read_text()); self.assertEqual((rec["name"], rec["entries"][0]["text"], rec["entries"][0]["author"]), ("Bram", "Bram owes the ferry company nine years of work.", "sam"))
+        n3 = send(r, "help", id=i, kind="facts").json["id"]; done(n3); self.assertEqual(r.get(f"/api/desk/help/{n3}", **S).json["filed"], 0); self.assertEqual([x["title"] for x in r.get("/api/review", **S).json["items"]], ["elias"])
+    def test_relay_keeps_only_quotes_that_are_in_the_text(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "assistant")); import relay; text = "Tidewatch has one bridge. \u201cYou\u2019re late,\u201d said Elias."
+        got = lambda d: json.loads((setattr(relay, "chat", lambda *a, **kw: json.dumps(d)), relay.facts(text, ["Elias"]))[1])
+        out = got({"facts": [{"type": "place", "subject": "Tidewatch", "heading": "Bridge", "quote": "Tidewatch  has one bridge"}, {"type": "character", "subject": "Elias", "heading": "Late", "quote": "\"You're late,\" said Elias."}, {"type": "character", "subject": "Mara", "heading": "x", "quote": "Mara swims."},
+                              {"type": "place", "subject": "Tidewatch", "heading": "Again", "quote": "Tidewatch has one bridge."}, {"type": "weapon", "subject": "Sword", "heading": "x", "quote": "has one bridge"}, {"type": "character", "subject": "", "heading": "x", "quote": "said Elias"}, "not an object"]})
+        self.assertEqual(([(f["type"], f["subject"]) for f in out["facts"]], out["dropped"]), ([("setting", "Tidewatch"), ("character", "Elias")], 5)); self.assertEqual(got({"no": 1})["facts"], []); self.assertEqual(got([1, 2])["facts"], []); self.assertEqual(got({"facts": {"a": 1}})["facts"], [])
+        long = "\n\n".join(f"Paragraph {n}. " + "Mara rows the ferry across the bay. " * 20 for n in range(12)); parts = relay.pieces(long); self.assertGreater(len(parts), 2); self.assertTrue(all(len(x) <= 4000 for x in parts)); self.assertEqual(relay.plain(" ".join(parts)), relay.plain(long))
+        self.assertTrue(all(len(x) <= 4000 for x in relay.pieces("x" * 9000 + ". " + "Mara swims. " * 400))); asked = []
+        def chat(text, *a, **kw):
+            asked.append(text); return "{\"facts\": [" if len(asked) == 2 else json.dumps({"facts": [{"type": "character", "subject": "Mara", "heading": "Ferry", "quote": text.split("\n")[1].split(". ")[0] + "."}]})
+        relay.chat = chat; out = json.loads(relay.facts(long)); self.assertEqual((len(asked), len(out["facts"]), out["missed"], out["more"]), (len(parts), len(parts) - 1, 1, 0))
+        relay.chat = lambda *a, **kw: "{\"facts\": ["; self.assertRaises(ValueError, relay.facts, long); self.assertEqual(json.loads(relay.facts(""))["facts"], [])
+    def test_book_files_hold_the_approved_chapters_in_order_and_change_nothing(self):
+        r, k = self.both(); home = R / "novels/series/main-story/chapters"; home.mkdir(parents=True)
+        (home / "two.md").write_text("# The Crossing\n\nMara rowed *hard*.\n"); (home / "one.md").write_text("# The Signal\n\nThe lamp went out.\n\n* * *\n\nIt came back.\n")
+        ask = lambda **d: k.post("/api/book", json={"format": "docx", "part": "main", "title": "Tidewatch", "author": "Alex", "order": ["series/main-story/chapters/one.md", "series/main-story/chapters/two.md"], **d}, headers=O, **S)
+        got = ask(); self.assertEqual(got.status_code, 200); import docx; doc = docx.Document(io.BytesIO(got.data)); self.assertIn("tidewatch.docx", got.headers["Content-Disposition"])
+        self.assertEqual([p.text for p in doc.paragraphs if p.style.name.startswith("Heading")], ["The Signal", "The Crossing"]); self.assertIn("* * *", [p.text for p in doc.paragraphs])
+        e = zipfile.ZipFile(io.BytesIO(ask(format="epub").data)); self.assertEqual((e.namelist()[0], e.read("mimetype")), ("mimetype", b"application/epub+zip")); self.assertIn(b"<em>hard</em>", e.read("OEBPS/c002.xhtml"))
+        for bad in (["../../alex/drafts/x.md"], ["series/main-story/notes/x.md"], ["series/prequel/chapters/one.md"], [], "one.md"): self.assertEqual(ask(order=bad).status_code, 400)
+        self.assertEqual(ask(order=["series/main-story/chapters/none.md"]).status_code, 404); self.assertEqual(ask(format="pdf").status_code, 400); self.assertEqual(r.post("/api/book", json={}, **S).status_code, 403)
+        self.assertEqual(self.novels(), ["series/main-story/chapters/one.md", "series/main-story/chapters/two.md"]); self.assertEqual(self.waiting(), [])
+    def test_a_whole_manuscript_becomes_chapters_waiting_on_review_in_order(self):
+        r, k = self.both(); book = "# The Lantern\n\n## Chapter 1: The Signal\n\nThe lamp went out.\n\n## Chapter 2\n\nMara rowed.\n"
+        self.assertEqual(r.post("/api/submit-text", json={"text": book}, query_string={"type": "book", "part": "main", "title": "The Lantern"}, headers=O, **S).json["saved"], "book_main_the-lantern.md")
+        self.assertEqual(r.post("/api/submit-text", json={"text": book}, query_string={"type": "saga", "part": "main", "title": "x"}, headers=O, **S).status_code, 400); self.run_in("sam")
+        items = k.get("/api/review", **S).json["items"]; self.assertEqual([(x["type"], x["title"], x["heading"], sorted(x["ok"]), x["source"]) for x in items], [("chapter", "chapter-1-the-signal", "Chapter 1: The Signal", ["sam"], "the manuscript book_main_the-lantern.md"), ("chapter", "chapter-2", "Chapter 2", ["sam"], "the manuscript book_main_the-lantern.md")])
+        self.assertEqual(k.get(f"/api/review/{items[0]['id']}", **S).json["text"], "# Chapter 1: The Signal\n\nThe lamp went out.\n"); self.assertEqual(self.novels(), [])
+        for x in items: self.assertEqual(self.say(k, i=x["id"]).status_code, 200)
+        editor.tick(); self.assertEqual(self.novels(), ["series/main-story/chapters/chapter-1-the-signal.md", "series/main-story/chapters/chapter-2.md"]); self.assertEqual(len(list((R / "archive/sam/documents").rglob("*.md"))), 1)
+        split = lambda t: [h for h, b in intake.chapters(t, "the-book")]
+        self.assertEqual(split("For Sam.\n\nCHAPTER ONE\n\nIt rained.\n\nChapter by chapter, she read on.\n\nChapter Two: Ashore\n\nShe swam."), ["Opening", "CHAPTER ONE", "Chapter Two: Ashore"])
+        self.assertEqual(split("# Part One\n\n## One\n\nA.\n\n# Part Two\n\n## Two\n\nB."), ["One", "Two"]); self.assertEqual(split("# One\n\nA.\n\n## Scene\n\nB.\n\n# Two\n\nC."), ["One", "Two"]); self.assertEqual(split("No headings."), ["The book"])
+        (R / "sam/submit/book_main_huge.md").write_text("".join(f"# C{n}\n\nText.\n\n" for n in range(301))); self.run_in("sam"); self.assertIn("more than 300 chapters", json.loads(next((R / "needs-sorting").glob("*.json")).read_text())["reason"])
+    def test_short_pieces_can_be_read_in_the_review_list(self):
+        r, k = self.both(); add = lambda text: r.post("/api/decide", json={"action": "add", "type": "character", "part": "series", "title": "mara", "text": text}, headers=O, **S)
+        add("Mara is tall."); add("Mara " * 200); items = k.get("/api/review", **S).json["items"]; self.assertEqual(sorted(x["short_text"] is None for x in items), [False, True])
+        self.assertIn("Mara is tall.", next(x["short_text"] for x in items if x["short_text"]))
+    def test_scratchpad_is_private_and_never_the_story(self):
+        r, k = self.both(); send = lambda who, path, **d: who.post(f"/api/desk/scratch/{path}", json=d, headers=O, **S)
+        a = send(r, "save", id=None, title="", text="Mara's boat leaks.").json; self.assertEqual(a["version"], 1); self.assertEqual(r.get(f"/api/desk/scratch/{a['id']}", **S).json["title"], "Untitled note")
+        self.assertEqual(send(r, "save", id=a["id"], version=1, title="Boat", text="Mara's boat leaks badly.").json, {"id": a["id"], "version": 2}); self.assertEqual(send(r, "save", id=a["id"], version=1, title="Boat", text="Mara's boat leaks badly.").json["id"], a["id"])
+        self.assertTrue(send(r, "save", id=a["id"], version=1, title="Boat", text="Written on another device.").json["copy"]); self.assertEqual(sorted(n["title"] for n in r.get("/api/desk/scratch", **S).json["notes"]), ["Boat", "Boat (other copy)"])
+        self.assertEqual(r.get(f"/api/desk/scratch/{a['id']}", **S).json["text"], "Mara's boat leaks badly."); self.assertEqual(k.get(f"/api/desk/scratch/{a['id']}", **S).status_code, 404); self.assertEqual(k.get("/api/desk/scratch", **S).json["notes"], [])
+        self.assertEqual(send(k, "delete", id=a["id"]).status_code, 404); self.assertEqual(send(k, "save", id=a["id"], version=2, title="x", text="y").status_code, 404); self.assertEqual(send(r, "save", id=None, title="x", text="y" * 100_001).status_code, 413)
+        self.assertEqual(send(r, "delete", id=a["id"]).json, {"deleted": True}); self.assertEqual(r.get(f"/api/desk/scratch/{a['id']}", **S).status_code, 404); self.assertEqual((self.novels(), self.waiting()), ([], []))
+    def test_continuity_list_shows_only_your_own_checks(self):
+        r, k = self.both(); i = r.post("/api/desk/new", json={"part": "main", "chapter": "A", "title": "Dock"}, headers=O, **S).json["id"]; db = sqlite3.connect(T / "state/desk.db")
+        db.executemany("INSERT INTO help(user,scene,kind,ask,status,answer,made) VALUES(?,?,?,?,?,?,?)", [("sam", i, "continuity", "", "done", "Please check R-0001", 1.0), ("alex", i, "continuity", "", "done", "alex only", 2.0), ("sam", i, "notes", "", "done", "- a note", 3.0)]); db.commit(); db.close()
+        self.assertEqual([(x["answer"], x["title"], x["chapter"]) for x in r.get("/api/desk/checks", **S).json["checks"]], [("Please check R-0001", "Dock", "A")])
+        self.assertEqual([(x["answer"], x["title"]) for x in k.get("/api/desk/checks", **S).json["checks"]], [("alex only", None)])
+    def test_words_dictated_into_a_box_are_not_shared_with_the_transcripts(self):
+        r, k = self.both(); (R / "sam/transcripts/note_series_chat-0a1b2c3d4e5f.1234abcd.md").write_text("My private scratch note."); (R / "sam/transcripts/note_main_walk.1234abcd.md").write_text("A shared dictation.")
+        listed = lambda who, area: [x["path"] for x in who.get("/api/files", **S).json["areas"][area]]; read = lambda who, area, path: who.get("/api/text", query_string={"area": area, "path": path}, **S)
+        self.assertEqual(listed(k, "sam-transcripts"), ["note_main_walk.1234abcd.md"]); self.assertEqual(read(k, "sam-transcripts", "note_main_walk.1234abcd.md").json["text"], "A shared dictation.")
+        self.assertEqual(read(k, "sam-transcripts", "note_series_chat-0a1b2c3d4e5f.1234abcd.md").status_code, 404); self.assertEqual(read(k, "sam-transcripts", "./note_series_chat-0a1b2c3d4e5f.1234abcd.md").status_code, 404)
+        self.assertEqual(sorted(listed(r, "transcripts")), ["note_main_walk.1234abcd.md", "note_series_chat-0a1b2c3d4e5f.1234abcd.md"]); self.assertEqual(read(r, "transcripts", "note_series_chat-0a1b2c3d4e5f.1234abcd.md").json["text"], "My private scratch note.")
     def test_the_record_says_which_ai_helped(self):
         r, k = self.both(); send = lambda origin: r.post("/api/decide", json={"action": "add", "type": "character", "part": "series", "title": "mara", "text": "Mara is tall.", "origin": origin}, headers=O, **S); self.assertEqual(send("Gemini").status_code, 200); editor.tick(); self.assertEqual(self.say(k).status_code, 200); editor.tick()
         self.assertIn("First suggested by Gemini", (R / "novels/atlas/characters/mara/mara.md").read_text()); send("Sam <script>"); self.assertIsNone(k.get(f"/api/review/{self.waiting()[0]}", **S).json["meta"]["origin"])

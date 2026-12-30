@@ -263,6 +263,14 @@ python3 assistant/relay.py
 
 The Write page shows **the local model is active** within about half a minute. Run the relay as a service to keep it going.
 
+**Find story facts** reads up to 12,000 characters of a scene, chapter or transcript (about 2,000 words), a few paragraphs at a time. The relay gives the model 8,192 tokens of room, which is enough for that. If your model needs a different size, set it before starting the relay:
+
+```bash
+export OLLAMA_CTX=16384
+```
+
+More room uses more memory, and how much depends on the model. After the first answer, `ollama ps` shows how much the model is using and whether it all fits on the graphics card. If answers stop part way or the computer slows down, go back to the default.
+
 ## 8. Test it like an outsider
 
 Don't trust the settings until you have watched them refuse something.
