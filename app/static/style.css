@@ -3,7 +3,54 @@
 @media(prefers-color-scheme:dark){:root:not([data-look=light]){--bg:#16131a;--ink:#ece4d8;--card:#211c26;--line:#40374a;--go:#e9b768;--on:#2a1c08;--bad:#f09a90;--add:#21402a;--cut:#4a2826;--lamp:#e9b768;--glow:#e9b7681c;--shade:#0006}}
 :root[data-look=dark]{color-scheme:dark;--bg:#16131a;--ink:#ece4d8;--card:#211c26;--line:#40374a;--go:#e9b768;--on:#2a1c08;--bad:#f09a90;--add:#21402a;--cut:#4a2826;--lamp:#e9b768;--glow:#e9b7681c;--shade:#0006}:root[data-look=light]{color-scheme:light}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;min-height:100vh;background:radial-gradient(60rem 26rem at 50% 3rem,var(--glow),transparent) no-repeat var(--bg);color:var(--ink);font:17px/1.6 system-ui,sans-serif}
-header{background:linear-gradient(100deg,#241a2b,#43263a);color:#fff;padding:.7rem 1.1rem;display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;align-items:center;border-bottom:3px solid #d99a3c}h1{font:600 1.4rem/1.2 var(--serif);letter-spacing:.01em;margin:0}h1::before{content:"";display:inline-block;width:.55rem;height:.55rem;margin-right:.55rem;border-radius:50%;background:#f6c878;box-shadow:0 0 .7rem .2rem #f0b75a99;vertical-align:.12em}nav{display:flex;flex-wrap:wrap;gap:.2rem}
+header{background:linear-gradient(100deg,#241a2b,#43263a);color:#fff;padding:.7rem 1.1rem;display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;align-items:center;border-bottom:3px solid #d99a3c}h1{font:600 1.4rem/1.2 var(--serif);letter-spacing:.01em;margin:0}h1::before{content:"";display:inline-block;width:.55rem;height:.55rem;margin-right:.55rem;border-radius:50%;background:#f6c878;box-shadow:0 0 .7rem .2rem #f0b75a99;vertical-align:.12em}nav{display:flex;flex-wrap:wrap;gap:.2rem;background:linear-gradient(100deg,#2b1f33,#3a2336);padding:.4rem .8rem;border-bottom:1px solid #0003}
+nav .grp{display:contents}nav .group,nav .sub,nav .soon,nav svg,nav .more{display:none}
+nav .alone{display:none}
+/* Phones and upright tablets: the main pages in a bar at the bottom, in reach of a thumb. More opens every page. */
+@media(max-width:59.99rem){
+ nav{position:fixed;z-index:3;left:0;right:0;bottom:0;flex-wrap:nowrap;gap:.1rem;padding:.3rem max(.3rem,env(safe-area-inset-right)) calc(.3rem + env(safe-area-inset-bottom)) max(.3rem,env(safe-area-inset-left));background:#241a2b;border:0;border-top:1px solid #d99a3c66;box-shadow:0 -8px 24px #0003}
+ nav .grp>*{display:none}
+ nav .main,nav>.more{display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;gap:.15rem;padding:.3rem .1rem .25rem;border-radius:12px;font-size:.74rem;line-height:1.2;white-space:nowrap;color:#e6d8c8}
+ nav .main svg,nav>.more svg{display:block;width:3.2rem;height:1.75rem;padding:.15rem 0;border-radius:99px}
+ nav .main[aria-current],nav .main.near,nav>.more.near{background:none;color:#f6dcae;font-weight:600}
+ nav .main[aria-current] svg,nav .main.near svg,nav>.more.near svg{background:#f6dcae;color:#2a1c08}
+ nav:not(.open) .grp>.main:hover,nav:not(.open)>button.more:hover:not(:disabled){background:none;border-color:transparent}
+
+ /* More: every page, each group in its own panel. */
+ nav.open{display:flex;flex-direction:column;gap:.45rem;max-height:calc(100dvh - 3.5rem);overflow-y:auto;padding:.8rem .8rem calc(.6rem + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;box-shadow:0 0 0 100vmax #16131aa6}
+ nav.open .grp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 .3rem;padding:.3rem .35rem .35rem;background:#ffffff0b;border:1px solid #ffffff14;border-radius:14px}
+ nav.open .grp>*{display:flex}
+ nav.open .grp>button{flex-direction:row;align-items:center;gap:.5rem;text-align:left;font-size:.95rem;line-height:1.25;padding:.36rem .55rem;border-radius:10px;color:#f3e9dc;font-weight:400}
+
+ nav.open .grp svg{display:block;flex:none;width:1.1rem;height:1.1rem;padding:0;border-radius:0;background:none;color:inherit;opacity:.8}
+ nav.open .grp>button[aria-current]{background:#f6dcae;color:#2a1c08;font-weight:600}nav.open .grp>button[aria-current] svg{opacity:1}
+ nav.open .grp>button.near{background:none;color:#f3e9dc;font-weight:400}
+ nav.open .group{grid-column:1/-1;margin:.15rem .55rem .1rem;font-size:.7rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#d9c7b3}
+ nav.open .soon{grid-column:1/-1;color:#f3e9dc;border-color:transparent;font-size:.86rem;white-space:nowrap}nav.open .tag{font-size:.55rem;margin-left:.1rem}
+ nav.open .more{position:sticky;bottom:0;flex:none;flex-direction:row;justify-content:center;margin-top:.15rem;padding:.55rem;background:#3a2a40;font-size:.98rem;font-weight:600;color:#f3e9dc}nav.open .more svg{display:none}nav.open .more.near{color:#f3e9dc}
+ main{padding-bottom:calc(var(--bar,4.5rem) + 2.5rem)}
+ #note{left:.75rem;right:.75rem;bottom:calc(var(--bar,4.5rem) + .6rem)}
+ /* While typing, the keyboard needs the room. */
+ body.typing nav:not(.open){display:none}body.typing #note{bottom:.8rem}
+ /* In the bar the Atlas link says what it is; in More it sits under its heading. */
+ nav:not(.open) .alone{display:inline}nav:not(.open) .in-group{display:none}}
+/* Phones */
+@media(max-width:44.99rem){
+ header{padding:.45rem max(1rem,env(safe-area-inset-right)) .45rem max(1rem,env(safe-area-inset-left))}h1{font-size:1.2rem}#look{padding:.2rem .7rem;font-size:.85rem}
+ nav:not(.open) .grp>.extra{display:none}
+ main{padding-top:1rem;padding-left:.75rem;padding-right:.75rem}
+ section,.item{padding:1rem 1.05rem;border-radius:12px;margin-bottom:.8rem}}
+/* Upright tablets: a roomier bar with a few more pages, and More as a wider sheet. */
+@media(min-width:45rem) and (max-width:59.99rem){
+ nav:not(.open){justify-content:center;gap:.4rem;padding-top:.4rem;padding-bottom:calc(.4rem + env(safe-area-inset-bottom))}
+ nav:not(.open) .main,nav:not(.open)>.more{flex:1 1 0;max-width:7rem;font-size:.82rem}
+
+ nav.open{left:max(0px,calc(50% - 24rem));right:max(0px,calc(50% - 24rem));padding:1rem 1rem calc(.8rem + env(safe-area-inset-bottom))}
+ nav.open .grp{grid-template-columns:repeat(3,minmax(0,1fr));padding:.4rem .5rem .5rem}
+ nav.open .grp>button{font-size:1rem;padding:.5rem .6rem}
+ nav.open .soon{grid-column:auto/span 2}}
+nav button.near{background:#f6dcae;color:#2a1c08;font-weight:600}
+nav :focus-visible{outline-color:#f6c878}
 nav button{transition:none;background:none;color:#f3e9dc;border:1px solid transparent;border-radius:99px;padding:.35rem .8rem}nav button:hover{background:#ffffff1c}nav button[aria-current]{background:#f6dcae;color:#2a1c08;font-weight:600}
 main{max-width:52rem;margin:0 auto;padding:1.4rem 1rem 6rem}section,.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.2rem 1.3rem;margin:0 0 1.1rem;box-shadow:0 1px 2px var(--shade),0 8px 24px -16px var(--shade)}h2{font:600 1.35rem/1.3 var(--serif);margin:0 0 .7rem;overflow-wrap:anywhere}section>h2::after{content:"";display:block;width:2.4rem;height:2px;margin-top:.4rem;background:var(--lamp)}
 button,input,select,textarea{font:inherit;border-radius:9px;border:1px solid var(--line);padding:.6rem .85rem;color:inherit;background:var(--card);max-width:100%}button{cursor:pointer;transition:border-color .15s,background .15s}button:hover:not(:disabled){border-color:var(--lamp)}
@@ -21,8 +68,127 @@ textarea.prompt{width:100%;min-height:11rem;font-size:1.05rem}textarea.note{min-
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.7rem}.tile{text-align:left;font-size:.95rem}.tile b{display:block;font:600 1.9rem/1.2 var(--serif);color:var(--go);font-variant-numeric:lining-nums tabular-nums}
 main.wide{max-width:84rem}.desk{display:grid;gap:1.1rem;align-items:start}.desk section{margin:0;min-width:0}.chapter{border-top:1px solid var(--line);padding:.5rem 0}.chapter b{font-family:var(--serif);font-size:1.1rem}.outline li button{border-color:transparent;background:none}.outline [aria-current]{border-color:var(--line);background:var(--glow);box-shadow:inset 4px 0 var(--lamp)}
 .pane>input{width:100%;font:600 1.6rem/1.3 var(--serif);border-color:transparent;background:none;padding-left:.2rem}.pane>input:hover,.pane>input:focus{border-color:var(--line)}textarea.page{width:100%;min-height:64vh;margin-top:.4rem;padding:1.8rem max(1.1rem,calc(50% - 20rem));font:1.2rem/1.85 var(--serif);caret-color:var(--lamp);resize:vertical;box-shadow:inset 0 0 3rem var(--glow)}
-@media(min-width:60rem){.desk{grid-template-columns:19rem minmax(0,1fr)}.outline{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}}main.focus .outline{display:none}main.focus .desk{grid-template-columns:minmax(0,1fr)}
+@media(min-width:66rem){.desk{grid-template-columns:16rem minmax(0,1fr)}.outline{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow:auto}}main.focus .outline{display:none}main.focus .desk{grid-template-columns:minmax(0,1fr)}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:min(30rem,92vw)}dialog::backdrop{background:#16131ab3}
 .helper{border-top:1px solid var(--line);margin-top:1rem;padding-top:.6rem}.helper summary{font-weight:bold}.helper .row label{flex:1 1 12rem}.tick input{display:inline;width:auto}.helper a{color:var(--go)}.on{color:var(--go);opacity:1}button:disabled{opacity:.5}
 .people{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr))}.person{border:1px solid var(--line);border-radius:12px;padding:.9rem 1rem;min-width:0}.person>b{font:600 1.1rem/1.4 var(--serif);margin-right:.6rem}.person p{margin:.4rem 0 0}.person select{width:100%;margin-top:.4rem}.badge{display:inline-block;border-radius:99px;border:1px solid var(--lamp);padding:0 .6rem;font-size:.85rem}.badge.owner,.badge.editor{background:var(--go);color:var(--on);border-color:transparent}.person fieldset{border:0;padding:0;margin:.7rem 0 0;display:flex;flex-wrap:wrap;gap:.1rem .8rem}.person legend{font-size:.9rem;font-weight:600;padding:0}.person .tick{margin:.1rem 0;font-size:.95rem}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+/* Planned parts that are not built yet: dimmed, and they can't be pressed. */
+.soon,.soon:disabled{opacity:.48;cursor:not-allowed;border-style:dashed}
+.tag{flex:none;white-space:nowrap;display:inline-block;margin-left:.45rem;padding:0 .45rem;border:1px solid currentColor;border-radius:99px;font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;vertical-align:.15em}
+/* On wide screens the menu is a side bar with groups, like ENJIN Writer. */
+@media(min-width:60rem){header{position:sticky;top:0;z-index:2}
+ nav{position:fixed;z-index:1;top:0;bottom:0;left:0;width:15rem;padding:4.2rem .6rem 1rem;flex-direction:column;flex-wrap:nowrap;gap:.5rem;overflow-y:auto;background:linear-gradient(180deg,#241a2b,#2c1e31);border:0;border-right:1px solid #0004}
+ /* Each group is its own panel, and every page has an icon. */
+ nav .grp{display:flex;flex-direction:column;padding:.35rem .3rem .3rem;background:#ffffff09;border:1px solid #ffffff12;border-radius:12px}
+ nav .group{display:block;margin:.1rem .6rem .2rem;font-size:.68rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#d9c7b3}
+ nav .grp>button{display:flex;align-items:center;gap:.6rem;text-align:left;border-radius:9px;padding:.26rem .6rem;font-size:.95rem;line-height:1.4}
+ nav .grp svg{display:block;flex:none;width:1.05rem;height:1.05rem;opacity:.75}nav .grp>[aria-current] svg{opacity:1}
+ nav .sub{padding-left:1.1rem;font-size:.93rem}
+ nav .tag{font-size:.56rem;padding:0 .35rem;margin-left:.1rem}
+ nav button.near{background:none;color:#f3e9dc;font-weight:400}
+ nav .soon{color:#f3e9dc;border-color:transparent;white-space:nowrap;font-size:.88rem}nav .grp>.soon{gap:.5rem;padding-right:.3rem;font-size:.86rem}
+nav .soon .tag{padding:0 .3rem;letter-spacing:.04em}
+
+
+ nav:not([hidden])~main{margin-left:max(16rem,calc(50vw - 19rem))}
+ nav:not([hidden])~main.wide{margin-left:16rem;margin-right:1rem}
+ #note{left:16rem}}
+/* On a short screen, such as a tablet on its side, the side bar tightens so every page fits. */
+@media(min-width:60rem) and (max-height:56rem){nav{padding-top:3.9rem;gap:.35rem}nav .grp>button{padding-top:.16rem;padding-bottom:.16rem;line-height:1.32}nav .group{margin-bottom:.1rem}}
+
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.7rem 0}
+.chip{border-radius:99px;padding:.3rem .85rem;font-size:.92rem}
+.chip[aria-pressed=true]{background:var(--go);color:var(--on);border-color:transparent;font-weight:600}
+.split{display:grid;gap:1.1rem;align-items:start;margin-bottom:1.1rem}
+.split>section,.split>div>section:last-child{margin-bottom:0}
+.split>*{min-width:0}
+@media(min-width:66rem){.split{grid-template-columns:16rem minmax(0,1fr)}}@media(min-width:66rem) and (max-width:79.99rem){.cats li button{font-size:.92rem;padding-left:.6rem;padding-right:.6rem}.cats .count,.cats .soon .tag{flex:none;white-space:nowrap}.cats li button>span:first-child{white-space:nowrap}}@media(min-width:80rem){.desk{grid-template-columns:19rem minmax(0,1fr)}.split{grid-template-columns:17rem minmax(0,1fr)}}
+.cats li button{display:flex;justify-content:space-between;gap:.6rem}
+.cats .soon{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center}
+/* On a phone the kinds are small chips, and only those with something waiting show. */
+@media(max-width:65.99rem){.cats ul{display:flex;flex-wrap:wrap;gap:.35rem}.cats li button{padding:.3rem .75rem;border-radius:99px;font-size:.92rem}.cats li:has(.clear):not(:has([aria-current])),.cats li:has(.soon){display:none}}
+.count{font-weight:700;color:var(--go)}
+.count.clear{font-weight:400;font-size:.82rem;color:inherit;opacity:.7}
+.finding{border-bottom:1px solid var(--line);padding:.35rem 0 .55rem}
+.finding>button{width:100%;text-align:left;overflow-wrap:anywhere}
+.finding p{margin:.3rem .2rem 0}
+.bulk{border:1px dashed var(--line);border-radius:12px;padding:.5rem .7rem}
+.bulk .soon,.helper .soon{font-size:.9rem;padding:.4rem .7rem}
+.cards{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr))}
+.card{text-align:left;display:flex;flex-direction:column;gap:.2rem;padding:.8rem 1rem}
+.card b{font:600 1.1rem/1.3 var(--serif)}
+.formats{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))}
+.format{border:1px solid var(--line);border-radius:12px;padding:.8rem 1rem}
+.format b{font:600 1.1rem/1.3 var(--serif)}
+.format p{margin:.2rem 0 .6rem}
+.order{padding-left:1.6rem;margin:0}
+.order li{border-bottom:1px solid var(--line)}
+.order .row{margin:.25rem 0}
+.order .row>span:last-child{display:flex;gap:.4rem;flex:none}.order li button{width:auto;overflow-wrap:normal;white-space:nowrap}
+
+/* The print layout of the book. */
+.book{font:1.15rem/1.65 var(--serif);max-width:40rem;margin:0 auto}
+.book .titlepage{text-align:center;padding:5rem 0 3rem}
+.book .titlepage h1{font-size:2.2rem}
+.book .titlepage p{text-indent:0}
+.book h1{text-align:center;font-weight:400;margin:3.5rem 0 1.6rem}
+.book h1::before{content:none}
+.book h3{text-align:center;font-weight:400;font-style:italic}
+.book p{margin:0;text-indent:1.5em}
+.book p.first,.book p.break{text-indent:0}
+.book p.break{text-align:center;margin:1em 0}
+@media print{header,nav,#note,.noprint{display:none!important}
+ body{background:#fff!important;color:#000!important}
+ main,main.wide{margin:0!important;max-width:none!important;padding:0!important}
+ .book{font-size:12pt;max-width:none}
+ .book section{break-before:page}
+ .book h1{break-after:avoid}
+ @page{margin:2cm}}
+.pick{display:flex;align-items:center;gap:.6rem}
+.pick input[type=checkbox]{width:1.25rem;height:1.25rem;flex:none;margin:0;accent-color:var(--go)}
+.finding .pick>button{flex:1;text-align:left;overflow-wrap:anywhere}
+.quote{margin:.4rem 0 0 1.9rem;padding:.1rem .8rem;border-left:3px solid var(--line);font:1rem/1.6 var(--serif);white-space:pre-wrap;overflow-wrap:anywhere}
+.bulk label.pick{margin:0;font-weight:600}
+textarea.scratch{display:block;width:100%;min-height:24rem;font:1.1rem/1.7 var(--serif)}
+.finding>button.quiet{width:auto;margin-top:.3rem}
+/* A calmer layout on every screen. */
+.row>input:not([type=checkbox],[type=radio],[type=file]){flex:1 1 11rem;min-width:0}
+section>button:first-child+h2{margin-top:.9rem}
+.tile{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+.guide>details>summary,.fold>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+.guide>details>summary::-webkit-details-marker,.fold>summary::-webkit-details-marker{display:none}
+.guide>details>summary h2{margin:0}
+.guide>details>summary::after{content:"Show";flex:none;font-size:.85rem;border:1px solid var(--line);border-radius:99px;padding:.1rem .75rem}
+.guide>details[open]>summary::after{content:"Hide"}.guide>details[open]>summary{margin-bottom:.7rem}
+.fold>summary>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold>summary>.small{flex:none;white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:.1rem .75rem}
+.fold[open]>summary{margin-bottom:.8rem;padding-bottom:.7rem;border-bottom:1px solid var(--line)}
+.fold.always>summary{display:none}
+@media(min-width:66rem){.fold>summary{display:none}}
+@media(max-width:65.99rem){.pane.hint{display:none}}
+.tools{gap:.4rem;margin:.2rem 0 0}.tools .quiet{background:none}
+.helper>.row{gap:.45rem}.helper>.row>button:not(.go){font-size:.92rem;padding:.4rem .75rem}.helper>.row.between{margin-top:0}
+.bulk{background:var(--card)}
+/* Once something is picked, the buttons for it stay in view. */
+.bulk:has(.go:enabled){position:sticky;top:.5rem;z-index:1;border-style:solid;border-color:var(--lamp);box-shadow:0 8px 18px -12px var(--shade)}
+@media(min-width:60rem){.bulk:has(.go:enabled){top:4.1rem}}
+.back{padding:.3rem .85rem;font-size:.9rem}.back::before{content:"‹ "}
+.text.read{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:.9rem .1rem;margin:.9rem 0}
+.read+textarea{width:100%;min-height:18rem;margin:.9rem 0;font:1.05rem/1.7 var(--serif)}
+details>summary{cursor:pointer}
+
+@media(max-width:44.99rem){
+ .hero{padding:1.2rem 1.1rem}.spark p{font-size:1.1rem}
+ .cards{grid-template-columns:1fr 1fr;gap:.5rem}.card{padding:.6rem .7rem}.card b{font-size:1rem}.card .small{font-size:.8rem;line-height:1.35}
+ .tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}.tile{padding:.5rem .6rem;font-size:.8rem;line-height:1.3}.tile b{font-size:1.45rem}
+ .pane>input{font-size:1.35rem}textarea.page{min-height:58vh;padding:1.1rem .95rem;font-size:1.12rem}
+ .chips{gap:.3rem}.chip{font-size:.85rem;padding:.25rem .7rem}}
+/* On a phone the decision buttons stay in reach of a thumb, just above the page bar. */
+@media(max-width:59.99rem){
+ .act{position:sticky;bottom:var(--bar,4.5rem);
+z-index:2;margin:.6rem -1.3rem -1.2rem;padding:.6rem 1.3rem;background:var(--card);border-top:1px solid var(--line);border-radius:0 0 12px 12px;box-shadow:0 -10px 18px -14px var(--shade)}
+ body.typing .act{bottom:0}
+ .act>button{flex:1 1 auto}
+ .bulk{padding:.45rem .6rem}.bulk>button{font-size:.88rem;padding:.4rem .7rem}}
+@media(max-width:44.99rem){.act{margin:.6rem -1.05rem -1rem;padding:.6rem 1.05rem}}

@@ -325,7 +325,7 @@ def answer(ask):
                 if e.name.endswith(".json") and not e.name.startswith("."):
                     d = json.loads(Path(e.path).read_text())
                     if d["writer"] == user: sort.append({**d, "id": e.name[:-5]})
-            return {"items": [brief(user, m, st) for f, m, t, st, p in items() if visible(user, m, st)], "sorting": sort}
+            return {"items": [{**brief(user, m, st), "short_text": t if len(t) <= 600 else None} for f, m, t, st, p in items() if visible(user, m, st)], "sorting": sort}      # short ones whole, so they can be read in the list
         if action == "item":
             f, m, t, st, p = load(ask.get("id"))
             if not visible(user, m, st): raise ValueError("This was already decided.")
@@ -334,6 +334,7 @@ def answer(ask):
         if action == "people": return assign(user, ask)
         if action == "add": return {"id": create(user, ask)}
         if action == "split": return split(user, ask)
+        if action == "found": return found(user, ask)
         if action == "sort":
             if not re.fullmatch(c.ITEM, str(ask.get("id"))): raise ValueError("bad request")
             place = c.ROOT / "needs-sorting" / f"{ask['id']}.json"; d = json.loads(place.read_text())
@@ -386,6 +387,31 @@ def split(user, ask):
     keep = STATE / "librarian"; keep.mkdir(exist_ok=True)
     if (keep / f"{item}.json").exists(): raise ValueError("The Librarian already has this one.")
     write(keep / f"{item}.json", json.dumps({**job, "text": text}, ensure_ascii=False)); write(LIB / "in" / f"{item}.json", json.dumps({"text": text}, ensure_ascii=False)); return {"id": item}
+
+
+def found(user, ask):
+    """Story facts the local model found in a writer's own text. Each is a quote of the writer's words, and waits like an import:
+    nobody has approved it yet, its writer sees it first, and a name already in the Story Atlas, or one of its aliases, adds to that record."""
+    rows, part = ask.get("rows"), ask.get("part")
+    if part not in c.PARTS or not isinstance(rows, list) or len(rows) > 60: raise ValueError("bad request")
+    flat = lambda s: " ".join(str(s).split()).lower(); known = {}; ids = []; kinds = {v: k for k, v in c.ATLAS.items()}
+    seen = {(m["type"], m["title"], flat(t)) for f, m, t, st, p in items() if m.get("import")}
+    for q in sorted((c.ROOT / "novels" / "atlas").glob("*/*/*.json")):
+        if q.is_symlink(): continue
+        rec = json.loads(q.read_text())
+        rid = rec.get("id") or q.stem
+        for n in (rec.get("name") or rid, *rec.get("aliases", [])): known.setdefault((q.parent.parent.name, c.slug(n)), (rid, rec.get("name") or rid))
+        seen |= {(kinds.get(q.parent.parent.name), rid, flat(e.get("text", ""))) for e in rec.get("entries", []) if isinstance(e, dict)}
+    for r in rows:
+        kind, title = r.get("type"), c.slug(r.get("title") or "")
+        if kind not in c.ATLAS or not title: continue
+        same = known.get((c.ATLAS[kind], title)); near = [] if same else sorted({v[0] for (f, n), v in known.items() if f == c.ATLAS[kind] and difflib.SequenceMatcher(None, n, title).ratio() > .82})[:2]
+        key = (kind, same[0] if same else title, flat(r.get("text", "")))
+        if key in seen: continue
+        seen.add(key); why = [f"\u201c{r['title']}\u201d is {same[1]} in the Story Atlas"] if same and same[0] != title else []
+        ids.append(create(user, {"type": kind, "part": part, "title": key[1], "text": r.get("text"), "heading": r.get("heading") or r.get("title")}, **{"import": True, "source": str(ask.get("source") or "")[:200], "received": now(), "name_shown": " ".join(str(r["title"]).split())[:80],
+               "sorted": {"by": f"the local model ({str(ask.get('model') or 'unknown')[:60]})", "why": "; ".join(why + [f"may be the same as {n}" for n in near])}}))
+    return {"ids": ids}
 
 
 LIB = Path(os.environ.get("REWIND_LIBRARIAN", "/var/lib/rewind-librarian"))

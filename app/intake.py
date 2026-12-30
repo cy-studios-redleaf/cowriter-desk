@@ -63,6 +63,47 @@ def suggest(name):
     return f"{kind}_{part}_{rest}{Path(name).suffix.lower()}"
 
 
+def book(name):
+    """(part, title) for a whole manuscript, named book_part_title.ext, or None."""
+    bits = Path(name).stem.lower().split("_", 2)
+    return (bits[1], c.slug(bits[2])) if len(bits) == 3 and bits[0] == "book" and bits[1] in c.PARTS and c.slug(bits[2]) else None
+
+
+MARK = re.compile(r"(?i)(chapter|prologue|epilogue|interlude|foreword|afterword)\b[^\n]{0,70}")
+def chapters(text, title):
+    """A whole manuscript as (heading, text) chapters: split at its headings, or at lines such as "Chapter 3" that stand on their own.
+    Level-1 headings mark chapters when at least two of them have text of their own; otherwise level 2 does, under a book title or parts.
+    Text before the first chapter is kept as "Opening". A heading with no text under it, such as a book title, is left out."""
+    lines = text.split("\n"); marked = []
+    for n, l in enumerate(lines):
+        if m := re.fullmatch(r"(#{1,2}) +(.+?)[ #]*", l.strip()): marked.append((n, len(m[1]), m[2]))
+    if marked:
+        own = lambda i: any(l.strip() and not l.lstrip().startswith("#") for l in lines[marked[i][0] + 1:marked[i + 1][0] if i + 1 < len(marked) else len(lines)])
+        level = 1 if sum(m[1] == 1 and own(i) for i, m in enumerate(marked)) >= 2 else 2
+        cuts = [(n, h) for n, lv, h in marked if lv <= level]
+    else: cuts = [(n, l.strip()) for n, l in enumerate(lines) if MARK.fullmatch(l.strip()) and (n == 0 or not lines[n - 1].strip()) and not (re.search(r"[.!?,;]$", l.strip()) and len(l.split()) > 3)]
+    if not cuts: return [(title.replace("-", " ").capitalize(), text.strip())]
+    out = [("Opening", front)] if (front := "\n".join(lines[:cuts[0][0]]).strip()) else []
+    for (n, head), end in zip(cuts, [n for n, _ in cuts[1:]] + [len(lines)]):
+        body = "\n".join(lines[n + 1:end]).strip()
+        if re.sub(r"(?m)^#{1,6} .*$", "", body).strip(): out.append((" ".join(head.split())[:100], body))
+    return out
+
+
+def manuscript(writer, name, parts, whole, original, digest, when):
+    """One Review item for each chapter, in the manuscript's order. Each waits for approval like any other upload."""
+    part, used = whole[0], set()
+    for n, (head, body) in enumerate(parts, 1):
+        title = c.slug(head) or f"chapter-{n}"; k = 2; base = title
+        while title in used: title = f"{base}-{k}"; k += 1
+        used.add(title); text = f"# {head}\n\n{body}\n"; item = f"{when:%Y%m%d-%H%M%S}-{c.sha(json.dumps([name, digest]))[:4]}{n:04x}"
+        meta = {"id": item, "writer": writer, "name": name, "type": "chapter", "part": part, "title": title, "heading": head, "received": f"{when:%Y-%m-%dT%H:%M:%SZ}", "original": original,
+                "target": str(c.target("chapter", part, title)), "sha256": c.sha(text), "source": f"the manuscript {name}"[:200], "sorted": {"by": "Cowriter Desk, at the manuscript\u2019s chapter headings"}}
+        part_dir = c.ROOT / "review" / f".{item}"; part_dir.mkdir()
+        (part_dir / "text.md").write_text(text); (part_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
+        os.rename(part_dir, c.ROOT / "review" / item)
+
+
 def keep(fd_path, writer, name, digest, when):
     folder = c.ROOT / "archive" / writer / "documents" / f"{when:%Y-%m}"; folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{when:%Y%m%d-%H%M%S}-{digest[:8]}-{c.slug(Path(name).stem) or 'document'}{Path(name).suffix.lower()[:6]}"
@@ -78,16 +119,18 @@ def handle(writer, name, work):
     with c.open_beneath(source.parent, name) as h: copy.write_bytes(h.read(c.MAX_DOC + 1))
     import hashlib
     digest = hashlib.sha256(copy.read_bytes()).hexdigest(); original = keep(copy, writer, name, digest, when)
-    named = c.parse_name(name)
+    named = c.parse_name(name); whole = book(name); parts = None
     if suffix not in c.DOCS: problem = "only .md, .txt, .docx and .pdf documents are accepted"
-    elif not named: problem = f"the name does not fit type_part_title. Suggested: {suggest(name)}"
+    elif not named and not whole: problem = f"the name does not fit type_part_title. Suggested: {suggest(name)}"
     else: problem = None
     text = None
     if not problem or named is None and suffix in c.DOCS:
         try: text = clean(extract(copy, suffix))
         except (ValueError, OSError, zipfile.BadZipFile, subprocess.SubprocessError) as e: problem = str(e)[:200] or type(e).__name__; text = None
+    if whole and not problem and len(parts := chapters(text, whole[1])) > 300: problem = "it has more than 300 chapters; please split it into smaller files"
     item = f"{when:%Y%m%d-%H%M%S}-{c.sha(json.dumps([name, digest]))[:8]}"   # two files with the same text stay separate
-    if problem:
+    if whole and not problem: manuscript(writer, name, parts, whole, original, digest, when)
+    elif problem:
         place = c.ROOT / "needs-sorting" / f"{item}.json"
         if text: c.write_new(place.with_suffix(".md"), text)          # so it can be sorted in the app
         c.write_new(place, json.dumps({"id": item, "writer": writer, "name": name, "reason": problem, "original": original, "received": f"{when:%Y-%m-%dT%H:%M:%SZ}", "sortable": bool(text)}, ensure_ascii=False, indent=1))
@@ -100,7 +143,7 @@ def handle(writer, name, work):
         os.rename(part_dir, c.ROOT / "review" / item)
     now = os.lstat(source)
     if (now.st_ino, now.st_size, now.st_mtime_ns) == (before.st_ino, before.st_size, before.st_mtime_ns): os.unlink(source)
-    print(f"{writer}: {json.dumps(name)[:120]} -> {'needs sorting: ' + problem if problem else 'review'}", flush=True)
+    print(f"{writer}: {json.dumps(name)[:120]} -> {'needs sorting: ' + problem if problem else f'review, {len(parts)} chapters' if whole else 'review'}", flush=True)
 
 
 def main(writer):
