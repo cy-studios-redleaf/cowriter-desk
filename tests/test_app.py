@@ -148,7 +148,11 @@ class CowriterDesk(unittest.TestCase):
         self.assertEqual(split("For Sam.\n\nCHAPTER ONE\n\nIt rained.\n\nChapter by chapter, she read on.\n\nChapter Two: Ashore\n\nShe swam."), ["Opening", "CHAPTER ONE", "Chapter Two: Ashore"])
         self.assertEqual(split("# Part One\n\n## One\n\nA.\n\n# Part Two\n\n## Two\n\nB."), ["One", "Two"]); self.assertEqual(split("# One\n\nA.\n\n## Scene\n\nB.\n\n# Two\n\nC."), ["One", "Two"]); self.assertEqual(split("No headings."), ["The book"])
         (R / "sam/submit/book_main_huge.md").write_text("".join(f"# C{n}\n\nText.\n\n" for n in range(301))); self.run_in("sam"); self.assertIn("more than 300 chapters", json.loads(next((R / "needs-sorting").glob("*.json")).read_text())["reason"])
+    def test_a_manuscript_with_no_text_under_its_headings_is_sent_for_sorting_not_lost(self):
+        (R / "sam/submit/book_main_empty.md").write_text("# The Lantern\n\n## Chapter 1\n\n## Chapter 2\n"); self.run_in("sam")
+        self.assertEqual(self.waiting(), []); self.assertIn("no text under", json.loads(next((R / "needs-sorting").glob("*.json")).read_text())["reason"])
     def test_short_pieces_can_be_read_in_the_review_list(self):
+
         r, k = self.both(); add = lambda text: r.post("/api/decide", json={"action": "add", "type": "character", "part": "series", "title": "mara", "text": text}, headers=O, **S)
         add("Mara is tall."); add("Mara " * 200); items = k.get("/api/review", **S).json["items"]; self.assertEqual(sorted(x["short_text"] is None for x in items), [False, True])
         self.assertIn("Mara is tall.", next(x["short_text"] for x in items if x["short_text"]))

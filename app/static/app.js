@@ -132,18 +132,28 @@ async review(f={}){if(!f||typeof f!=='object')f={};const[{items,sorting},h]=awai
    rest.length?el('section',{},el('h2',{},'With other people'),rest.slice(0,40).map(r=>el('div',{class:'row'},el('button',{onclick:guard(()=>decide(r.id,f))},label(r)),el('span',{class:'small'},waits(r)))),rest.length>40?el('p',{class:'small'},`${rest.length-40} more after these.`):null):null)),
  el('section',{},el('h2',{},'Recent changes to the story'),h.error?el('p',{},h.error):null,h.history.length?null:el('p',{class:'small'},'Nothing yet.'),h.history.map(r=>el('div',{class:'row'},el('span',{},`${when(r.when)}, ${r.who}: ${r.what}`),me.role==='reader'?null:el('button',{class:'quiet',onclick:guard(async()=>{await api('decide',{action:'undo',commit:r.commit});note('Undo requested. It needs approval, like any other change.');views.review()})},'Ask to undo')))))},
 // Private notes that are not part of the story. Saved as you type; a note goes to Review only when you send it.
-async scratchpad(pick){const{notes}=await api('desk/scratch');let cur=pick===-1?null:notes.find(n=>n.id===pick)||notes[0]||null,version=0,timer=null,dirty=false;
- const later=()=>{dirty=true;unsaved.add('scratch');state.textContent='';clearTimeout(timer);timer=setTimeout(()=>save().catch(e=>state.textContent=e.message),1200)},
+async scratchpad(pick){const{notes}=await api('desk/scratch');let cur=pick===-1?null:notes.find(n=>n.id===pick)||notes[0]||null,version=0,timer=null,line=Promise.resolve(),kept={title:'',text:''};
+ // Saves go one at a time, like the Write page's, so a slow save can never make a second copy of the note.
+ // A save that fails for want of a connection is tried again every few seconds, even after leaving the page.
+ const dirty=()=>title.value!==kept.title||t.value!==kept.text,
+  later=()=>{if(!dirty())return;unsaved.add('scratch');state.textContent='';clearTimeout(timer);timer=setTimeout(()=>save().catch(()=>{}),1200)},
   title=el('input',{maxlength:80,autocomplete:'off',placeholder:'Untitled note',oninput:later}),t=el('textarea',{class:'scratch','aria-label':'Note',placeholder:'An idea, a line of dialogue, a question for later. Only you can see this.',oninput:later}),state=el('span',{class:'small',role:'status'}),
-  save=async()=>{clearTimeout(timer);if(!dirty)return;dirty=false;state.textContent='Saving…';const d=await api('desk/scratch/save',{id:cur?.id??null,version,title:title.value,text:t.value});if(d.id!==cur?.id)cur={id:d.id};version=d.version;if(!dirty)unsaved.delete('scratch');api('desk/scratch').then(x=>fill(x.notes),()=>{});state.textContent=d.copy?'Saved as a second copy, because this note changed on another device.':'Saved'},
+  save=()=>{clearTimeout(timer);return line=line.catch(()=>{}).then(async()=>{if(!dirty()){unsaved.delete('scratch');return}let copy=false;
+
+   while(dirty()){const head=title.value,body=t.value;state.textContent='Saving…';
+    try{const d=await api('desk/scratch/save',{id:cur?.id??null,version,title:head,text:body});if(d.id!==cur?.id)cur={id:d.id};version=d.version;kept={title:head,text:body};copy||=!!d.copy}
+    catch(e){const wait=e instanceof TypeError||e.status===401||e.status>=500;state.textContent=wait?'Not saved yet. Trying again…':'Not saved: '+e.message;if(wait)timer=setTimeout(()=>save().catch(()=>{}),5000);throw e}}
+   unsaved.delete('scratch');api('desk/scratch').then(x=>fill(x.notes),()=>{});state.textContent=copy?'Saved as a second copy, because this note changed on another device.':'Saved'})},
   go=n=>guard(async()=>{await save();views.scratchpad(n)}),box=el('div',{}),
   fill=ns=>box.replaceChildren(ns.length?el('ul',{},ns.map(n=>el('li',{},el('button',{'aria-current':n.id===cur?.id?'true':null,onclick:go(n.id)},el('span',{},n.title),el('br'),el('span',{class:'small'},when(n.saved*1000)))))):el('p',{class:'small'},'No notes yet.'));fill(notes);
- if(cur){const d=await api('desk/scratch/'+cur.id);title.value=d.title==='Untitled note'?'':d.title;t.value=d.text;version=d.version}
+ if(cur){const d=await api('desk/scratch/'+cur.id);title.value=d.title==='Untitled note'?'':d.title;t.value=d.text;version=d.version}kept={title:title.value,text:t.value};
+
  show('scratchpad',el('div',{class:'split'},el('section',{class:'outline'},el('div',{class:'row between'},el('h2',{},'Scratchpad'),el('button',{onclick:go(-1)},'New note')),el('details',{class:notes.length?'fold':'fold always',open:!notes.length||matchMedia(WIDE).matches},el('summary',{},el('span',{},cur?.id?el('b',{},notes.find(n=>n.id===cur.id)?.title||'This note'):el('b',{},'A new note'),el('span',{class:'small'},` · ${notes.length} note${notes.length===1?'':'s'}`)),el('span',{class:'small'},'All notes')),el('p',{class:'small'},'Private notes that are not part of the story. Only you can see them.'),
    box)),
 
   el('section',{},el('label',{},'Title',title),t,el('div',{class:'row'},listen(t,later),voice(t,later)),el('div',{class:'row between'},state,el('span',{class:'row'},el('button',{class:'go',onclick:guard(async()=>{await save();if(!t.value.trim())throw new Error('This note is empty');idea({text:t.value,back:()=>views.scratchpad(cur?.id),tab:'scratchpad'})})},'Send to Review as an idea'),
-   cur?el('button',{class:'bad',onclick:guard(async()=>{if(!confirm('Delete this note? It can\u2019t be brought back.'))return;clearTimeout(timer);dirty=false;unsaved.delete('scratch');await api('desk/scratch/delete',{id:cur.id});note('Deleted.');views.scratchpad()})},'Delete'):null)),ownAI(t,()=>'My note'+(title.value.trim()?` \u201c${title.value.trim()}\u201d`:''),'note'))));
+   cur?el('button',{class:'bad',onclick:guard(async()=>{if(!confirm('Delete this note? It can\u2019t be brought back.'))return;clearTimeout(timer);kept={title:title.value,text:t.value};await line.catch(()=>{});unsaved.delete('scratch');await api('desk/scratch/delete',{id:cur.id});
+note('Deleted.');views.scratchpad()})},'Delete'):null)),ownAI(t,()=>'My note'+(title.value.trim()?` \u201c${title.value.trim()}\u201d`:''),'note'))));
  leave=save;if(matchMedia(WIDE).matches)t.focus()},
 // Continuity: the local model's checks of desk scenes against the Story Atlas, in one list, and a whole chapter checked one scene after another.
 async continuity(only=true){const[{checks},{scenes},helper]=await Promise.all([api('desk/checks'),api('desk'),api('desk/helper').catch(()=>({ready:false}))]),live=scenes.filter(s=>!s.binned&&s.words>0),latest=new Map();
@@ -241,20 +251,29 @@ function listen(t,then){if(me.role==='reader')return null;const go=el('button',{
  go.onclick=guard(async()=>{if(stop){stop();return}
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}).catch(()=>{throw new Error('Please allow the microphone')}),
    type=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x))||'',ctx=new AudioContext(),an=ctx.createAnalyser(),buf=new Float32Array(2048),pending=[],ready=new Map(),key='listen'+newId();
-  let made=0,next=0,live=true,rec=null,began=0,quiet=0,spoke=false,last=performance.now();ctx.createMediaStreamSource(stream).connect(an);an.fftSize=2048;unsaved.add(key);
-  const status=()=>{const n=pending.length;say.textContent=(live?'Listening. Pause whenever you like, and keep this screen open. ':'')+(n?`${n} piece${n===1?' is':'s are'} being turned into text\u2026`:live?'':'All your words are in.');if(!live&&!n)unsaved.delete(key)},
+  let made=0,next=0,live=true,rec=null,began=0,quiet=0,spoke=false,last=performance.now(),sendingNow=0;ctx.createMediaStreamSource(stream).connect(an);an.fftSize=2048;unsaved.add(key);
+  const status=()=>{const n=pending.length+sendingNow;say.textContent=(live?'Listening. Pause whenever you like, and keep this screen open. ':'')+(n?`${n} piece${n===1?' is':'s are'} being turned into text\u2026`:live?'':'All your words are in.');if(!live&&!n)unsaved.delete(key)},
    put=()=>{while(ready.has(next)){const x=ready.get(next);ready.delete(next++);if(x&&t.isConnected){const before=t.value.replace(/\s+$/,'');t.value=before+(before?' ':'')+x;then()}}status()},
    piece=()=>{const r=new MediaRecorder(stream,type?{mimeType:type,audioBitsPerSecond:48000}:{}),bits=[],n=made++;r.keep=false;r.ondataavailable=e=>e.data.size&&bits.push(e.data);
-    r.onstop=async()=>{if(!r.keep){ready.set(n,'');put();return}const kind=r.mimeType||type;
-     try{const d=await send(new Blob(bits,{type:kind}),'r.'+(kind.includes('mp4')?'m4a':kind.includes('ogg')?'ogg':'webm'),{type:'note',part:'series',title:'chat-'+newId().slice(0,12)},newId());pending.push({n,stem:d.saved.replace(/\.\w+$/,''),tries:0});status()}
-     catch(e){ready.set(n,'');put();note(e.message)}};
+    // Each piece stays on this device until Cowriter Desk has it, like a Dictate recording. A failed send is tried again;
+    // sending the same piece twice is harmless, because Cowriter Desk knows it by its id. A piece that still can't be sent
+    // is left for the same automatic sending as Dictate's recordings, and its words then appear on the Read page.
+    r.onstop=async()=>{if(!r.keep){ready.set(n,'');put();return}const kind=r.mimeType||type,ext=kind.includes('mp4')?'m4a':kind.includes('ogg')?'ogg':'webm',
+      blob=new Blob(bits,{type:kind}),kept={id:newId(),user:me.user,chunks:[blob],type:kind,ext,meta:{type:'note',part:'series',title:'chat-'+newId().slice(0,12)},done:false};
+     sendingNow++;status();await keep(kept).catch(()=>{});
+     for(let i=0;;i++){try{const d=await send(blob,'r.'+ext,kept.meta,kept.id);await drop(kept.id).catch(()=>{});pending.push({n,stem:d.saved.replace(/\.\w+$/,''),tries:0});break}
+      catch(e){if(i<5&&(e instanceof TypeError||e.status>=500||e.status===429)){await new Promise(k=>setTimeout(k,2000*2**i));continue}
+       kept.done=true;await keep(kept).catch(()=>{});ready.set(n,'');note((e instanceof TypeError?'One piece could not be sent yet.':e.message)+' It is kept on this device and will be sent when Cowriter Desk can take it. Its words will then be on the Read page.')
+;sync();break}}
+     sendingNow--;put()};
     r.start();began=performance.now();quiet=0;spoke=false;return r},
    cut=end=>{const old=rec;old.keep=spoke&&performance.now()-began>800;old.stop();rec=end?null:piece()},
    tick=setInterval(()=>{const now=performance.now(),dt=now-last;last=now;if(!t.isConnected){stop();return}if(!rec)return;an.getFloatTimeDomainData(buf);
     if(Math.min(1,4*Math.sqrt(buf.reduce((a,b)=>a+b*b,0)/buf.length))>.05){spoke=true;quiet=0}else quiet+=dt;const long=now-began;if(long>25000||long>6000&&quiet>900)cut(false)},100);
   stop=()=>{live=false;stop=null;clearInterval(tick);if(rec)cut(true);stream.getTracks().forEach(x=>x.stop());ctx.close();go.textContent='Keep listening';status()};
   rec=piece();go.textContent='Stop';status();
-  while(live||pending.length){await new Promise(k=>setTimeout(k,2000));if(!t.isConnected){pending.length=0;unsaved.delete(key);break}if(!pending.length)continue;
+  while(live||pending.length||sendingNow){
+await new Promise(k=>setTimeout(k,2000));if(!t.isConnected){pending.length=0;unsaved.delete(key);break}if(!pending.length)continue;
    const all=await api('files').then(d=>d.areas.transcripts,()=>null);if(!all)continue;
    for(const p of[...pending]){const hit=all.find(x=>x.path.includes(p.stem));
     if(hit){const r=await api('text?'+new URLSearchParams({area:'transcripts',path:hit.path})).catch(()=>({text:''})),x=r.text.replace(/^---\n[\s\S]*?\n---\n+/,'').trim();pending.splice(pending.indexOf(p),1);ready.set(p.n,x==='(no speech found)'?'':x)}

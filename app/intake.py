@@ -127,7 +127,11 @@ def handle(writer, name, work):
     if not problem or named is None and suffix in c.DOCS:
         try: text = clean(extract(copy, suffix))
         except (ValueError, OSError, zipfile.BadZipFile, subprocess.SubprocessError) as e: problem = str(e)[:200] or type(e).__name__; text = None
-    if whole and not problem and len(parts := chapters(text, whole[1])) > 300: problem = "it has more than 300 chapters; please split it into smaller files"
+    if whole and not problem:
+        parts = [p for p in chapters(text, whole[1]) if p[1].strip()]          # a chapter with nothing in it is not sent to Review
+        if not parts: problem = "it has no text under its chapter headings, so there is nothing to review"
+        elif len(parts) > 300: problem = "it has more than 300 chapters; please split it into smaller files"
+
     item = f"{when:%Y%m%d-%H%M%S}-{c.sha(json.dumps([name, digest]))[:8]}"   # two files with the same text stay separate
     if whole and not problem: manuscript(writer, name, parts, whole, original, digest, when)
     elif problem:
